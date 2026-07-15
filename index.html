@@ -1,0 +1,400 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>IR//GHOST v5</title>
+<link rel="stylesheet" href="css/app.css"/>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"/>
+<script src="https://unpkg.com/tesseract.js@5/dist/tesseract.min.js"></script>
+</head>
+<body>
+
+<div id="screen-library" class="screen active">
+  <div class="lib-shell">
+    <header class="lib-header">
+      <div class="lib-brand">
+        <div class="logo">IR<span>//</span>GHOST <span class="lib-ver">v5</span></div>
+        <div class="lib-tagline">Incident response vault — multiple cases, isolated workspaces</div>
+      </div>
+      <div class="lib-actions">
+        <button class="tb-btn" id="btn-demo-case">⬡ IR-2025 Demo</button>
+        <button class="tb-btn" id="btn-import-case">↑ Import Case</button>
+        <button class="tb-btn pri" id="btn-new-case">+ New Case</button>
+        <input type="file" id="case-import-file" accept=".json" style="display:none"/>
+      </div>
+    </header>
+    <div class="lib-toolbar">
+      <input class="f-in" id="case-search" placeholder="Search cases by title, ID, analyst…" style="max-width:320px;flex:1"/>
+      <span class="lib-count" id="case-count"></span>
+    </div>
+    <div id="case-grid" class="case-grid"></div>
+    <div class="lib-foot">Each case is stored separately · Export / duplicate from the card · Ctrl+Shift+S screenshot OCR · Offline in browser</div>
+  </div>
+</div>
+
+<div id="screen-workspace" class="screen">
+<div id="scale-wrap"><div id="app">
+
+<!-- CASE BAR -->
+<div class="case-bar" id="case-bar">
+  <button class="tb-btn" id="btn-back-cases" style="height:20px;font-size:9px;flex-shrink:0">← Cases</button>
+  <span class="case-sep">·</span>
+  <div class="case-field"><span class="case-label">Case</span><span class="case-val" id="cb-case">—</span><span class="case-id-sub" id="cb-case-id"></span></div>
+  <span class="case-sep">·</span>
+  <div class="case-field"><span class="case-label">Analyst</span><span class="case-val" id="cb-analyst">—</span></div>
+  <span class="case-sep">·</span>
+  <div class="case-field"><span class="case-label">Classification</span><span class="case-val" id="cb-class">UNCLASSIFIED</span></div>
+  <span class="case-sep">·</span>
+  <div class="case-field"><span class="case-label">Status</span><span class="case-val" id="cb-status">OPEN</span></div>
+  <button class="tb-btn" id="btn-case" style="margin-left:auto;height:20px;font-size:9px">Edit Case</button>
+</div>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">IR<span>//</span>GHOST <span style="font-size:9px;letter-spacing:1px;margin-left:2px;color:var(--blue-dim)">v5</span></div>
+  <div class="tabs">
+    <button class="tab active" data-view="canvas">⬡ Canvas</button>
+    <button class="tab" data-view="tl">⏱ Timeline</button>
+    <button class="tab" data-view="dev">⬜ Devices</button>
+    <button class="tab" data-view="ioc">◈ IOCs</button>
+    <button class="tab" data-view="accounts">👤 Accounts</button>
+    <button class="tab" data-view="ops">🗂 Ops</button>
+    <button class="tab" data-view="theory">⬡ Theories</button>
+    <button class="tab" data-view="report">✦ Report</button>
+  </div>
+  <div class="topbar-right">
+    <div class="sdot"></div>
+    <span class="stxt" id="save-status">SAVED</span>
+  </div>
+</div>
+
+<!-- CANVAS -->
+<div class="view active" id="view-canvas">
+  <div class="cv-tools">
+    <button class="tb-btn pri" id="cv-add-dev">+ Device</button>
+    <button class="tb-btn" id="cv-add-note">+ Note</button>
+    <button class="tb-btn" id="cv-add-ioc">+ IOC</button>
+    <button class="tb-btn grn" id="btn-screenshot" title="Ctrl+Shift+S">⊡ Screenshot</button>
+    <button class="tb-btn" id="cv-mode-btn">Mode: Select</button>
+    <button class="tb-btn" id="cv-reset">⊙ Reset</button>
+  </div>
+  <div class="cv-mode" id="cv-mode-label">SELECT</div>
+  <canvas id="cv"></canvas>
+  <aside class="cv-sidebar" id="cv-sidebar">
+    <div class="cv-sidebar-hdr">Backlinks</div>
+    <div class="cv-sidebar-body scroll-y" id="cv-sidebar-body">
+      <div class="cv-sidebar-empty">Select a device, note, or IOC on the canvas</div>
+    </div>
+  </aside>
+  <div class="cv-hint">IOC pane · hover to highlight paths · scroll wheel over pane when list is long · drag header to move<br>Delete removes selection · Connect mode · Ctrl+Shift+S screenshot</div>
+</div>
+
+<!-- TIMELINE (+ kill chain mode + alert import) -->
+<div class="view" id="view-tl">
+  <div class="toolbar">
+    <div class="submode-group" id="tl-mode-group">
+      <button type="button" class="submode-btn active" data-tl-mode="list">List</button>
+      <button type="button" class="submode-btn" data-tl-mode="kc">Kill Chain</button>
+    </div>
+    <div id="tl-list-filters" class="tl-filter-row">
+      <input class="f-in" id="tl-q" placeholder="Filter events..." style="width:150px"/>
+      <select class="f-sel" id="tl-sev" style="width:118px">
+        <option value="">All severities</option>
+        <option value="high">High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+        <option value="info">Info</option>
+      </select>
+      <select class="f-sel" id="tl-dv" style="width:150px"><option value="">All devices</option></select>
+      <select class="f-sel" id="tl-mitre" style="width:150px"><option value="">All techniques</option></select>
+      <span style="font-size:10px;color:var(--text-muted)" id="tl-cnt"></span>
+    </div>
+    <div id="tl-kc-tools" class="tl-filter-row" style="display:none">
+      <span style="font-size:var(--fs-sm);color:var(--text-muted)">Mapped from MITRE tags · click event to open device</span>
+      <button class="tb-btn pri" id="kc-rebuild">⟳ Rebuild</button>
+      <button class="tb-btn" id="kc-export">↓ Export</button>
+    </div>
+    <button class="tb-btn" id="btn-intake-open" style="margin-left:auto" title="Paste Sentinel / Defender / Splunk / CS alerts">⟳ Import Alert</button>
+  </div>
+  <div id="tl-panel-list" class="scroll-y" style="flex:1;padding:12px 16px"><div class="rail" id="tl-rail"></div></div>
+  <div id="tl-panel-kc" class="scroll-y" style="flex:1;padding:14px 16px;display:none">
+    <div id="kc-wrap">
+      <div class="no-sel"><div class="no-sel-icon">⛓</div><span>HIT REBUILD TO MAP YOUR EVENTS TO THE KILL CHAIN</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- DEVICES -->
+<div class="view" id="view-dev">
+  <div class="dev-sidebar">
+    <div class="panel-hdr">Devices<button class="add-btn" id="dv-add" title="Add device">+</button></div>
+    <div class="scroll-y" style="flex:1" id="dv-list"></div>
+  </div>
+  <div class="dev-right">
+    <div class="toolbar">
+      <button class="tb-btn pri" id="dv-clip">⊕ Clipboard</button>
+      <button class="tb-btn" id="dv-ocr">⊡ OCR</button>
+      <button class="tb-btn" id="dv-man-tog">✎ Manual</button>
+      <button class="tb-btn" id="btn-intake-open-dev" title="Paste alert JSON">⟳ Import Alert</button>
+      <button class="tb-btn red" id="dv-del" style="margin-left:auto">✕ Delete</button>
+    </div>
+    <div class="scroll-y" style="flex:1;padding:12px 16px" id="dv-tl"></div>
+    <div class="manual-bar" id="dv-man" style="display:none">
+      <input class="f-in" id="dv-man-in" placeholder="[2025-06-10 02:14] event · high · Sentinel"/>
+      <button class="tb-btn pri" id="dv-man-add">ADD</button>
+    </div>
+  </div>
+</div>
+
+<!-- IOC -->
+<div class="view" id="view-ioc">
+  <div class="ioc-sidebar">
+    <div class="panel-hdr">IOCs<button class="add-btn" id="ioc-add" title="Add IOC">+</button></div>
+    <div class="scroll-y" style="flex:1" id="ioc-list"></div>
+  </div>
+  <div class="ioc-right">
+    <div class="toolbar">
+      <button class="tb-btn pri" id="ioc-query" disabled>⟳ Query Intel</button>
+      <button class="tb-btn" id="ioc-clip-scan">⊕ Scan Clipboard</button>
+      <button class="tb-btn" id="ioc-autolink">⟳ Auto-Link Events</button>
+      <button class="tb-btn red" id="ioc-del" style="margin-left:auto">✕ Remove</button>
+    </div>
+    <div class="intel-panel" id="ioc-detail"><div class="no-sel"><div class="no-sel-icon">◈</div><span>SELECT OR ADD AN IOC</span></div></div>
+  </div>
+</div>
+
+<!-- HYPOTHESES / THEORIES -->
+<div class="view" id="view-theory">
+  <div style="display:flex;flex-direction:column;flex:1;overflow:hidden;">
+    <div class="toolbar">
+      <button class="tb-btn pri" id="th-add">+ New Hypothesis</button>
+      <span style="margin-left:auto;font-size:var(--fs-sm);color:var(--text-muted)" id="th-summary"></span>
+    </div>
+    <div style="display:flex;flex:1;overflow:hidden;">
+      <div style="width:260px;flex-shrink:0;border-right:1px solid var(--blue-border);display:flex;flex-direction:column;background:var(--panel);">
+        <div class="panel-hdr">Hypotheses</div>
+        <div class="scroll-y" style="flex:1;" id="th-list"></div>
+      </div>
+      <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
+        <div class="scroll-y" style="flex:1;padding:14px 16px;" id="th-detail">
+          <div class="no-sel"><div class="no-sel-icon">⬡</div><span>SELECT OR ADD A HYPOTHESIS</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- REPORT: living brief + export + detections -->
+<div class="view" id="view-report">
+  <div class="toolbar">
+    <div class="submode-group" id="report-mode-group">
+      <button type="button" class="submode-btn active" data-report-mode="brief">Living Brief</button>
+      <button type="button" class="submode-btn" data-report-mode="export">Export</button>
+      <button type="button" class="submode-btn" data-report-mode="detect">Detections</button>
+    </div>
+    <button class="tb-btn pri" id="narr-gen" style="margin-left:auto">⟳ Rebuild Brief</button>
+    <button class="tb-btn" id="narr-copy">⊕ Copy</button>
+    <button class="tb-btn" id="narr-dl">↓ Download</button>
+  </div>
+  <div style="display:flex;flex:1;overflow:hidden;min-height:0">
+    <!-- Living brief -->
+    <div id="report-panel-brief" class="report-panel active" style="flex:1;display:flex;flex-direction:column;min-width:0">
+      <div class="panel-hdr" id="narr-panel-label">Living incident brief — built from case state</div>
+      <div class="scroll-y" style="flex:1;padding:14px 16px">
+        <div id="narr-output" class="report-brief-body">Open a case with events, scope, decisions, and hypotheses — then Rebuild Brief.</div>
+      </div>
+    </div>
+    <!-- Export -->
+    <div id="report-panel-export" class="report-panel scroll-y" style="flex:1;padding:14px 16px;display:none">
+      <div class="f-label" style="margin-bottom:8px">Export Format</div>
+      <div class="exp-grid" id="exp-grid">
+        <div class="exp-card" data-fmt="exec"><div class="exp-card-title">Exec One-Pager</div><div class="exp-card-desc">Situation · scope · actions · residual risk</div></div>
+        <div class="exp-card" data-fmt="md"><div class="exp-card-title">Full Markdown</div><div class="exp-card-desc">Timeline, devices, IOCs</div></div>
+        <div class="exp-card" data-fmt="csv"><div class="exp-card-title">CSV</div><div class="exp-card-desc">All events flat</div></div>
+        <div class="exp-card" data-fmt="mitre"><div class="exp-card-title">MITRE Nav</div><div class="exp-card-desc">ATT&CK Navigator layer JSON</div></div>
+        <div class="exp-card" data-fmt="ioc"><div class="exp-card-title">IOC Export</div><div class="exp-card-desc">Indicators with intel</div></div>
+        <div class="exp-card" data-fmt="stix"><div class="exp-card-title">STIX 2.1</div><div class="exp-card-desc">Bundle JSON</div></div>
+        <div class="exp-card" data-fmt="json"><div class="exp-card-title">JSON Backup</div><div class="exp-card-desc">Full state — re-importable</div></div>
+      </div>
+      <div class="f-label" id="exp-pre-label" style="margin-bottom:6px;margin-top:10px">Select a format above to preview</div>
+      <div class="exp-pre" id="exp-pre">—</div>
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+        <button class="tb-btn pri" id="exp-copy">⊕ Copy</button>
+        <button class="tb-btn" id="exp-dl">↓ Download</button>
+        <button class="tb-btn grn" id="exp-import">↑ Import JSON</button>
+        <input type="file" id="exp-import-file" accept=".json" style="display:none"/>
+      </div>
+    </div>
+    <!-- Detections -->
+    <div id="report-panel-detect" class="report-panel" style="flex:1;display:none;flex-direction:column;min-width:0">
+      <div class="toolbar" style="border-bottom:1px solid var(--blue-border)">
+        <button class="tb-btn" id="narr-sigma">⬡ Sigma Stubs</button>
+        <button class="tb-btn" id="narr-yara">◈ YARA Stubs</button>
+        <span style="font-size:var(--fs-sm);color:var(--text-muted);margin-left:8px">From timeline events + MITRE / IOC tags</span>
+      </div>
+      <div class="scroll-y" style="flex:1;padding:10px 12px" id="sigma-list">
+        <div style="font-size:var(--fs-sm);color:var(--text-dim);padding:8px">Generate Sigma or YARA stubs from tagged events.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ACCOUNTS -->
+<div class="view" id="view-accounts">
+  <div class="acct-sidebar">
+    <div class="panel-hdr">Accounts<button class="add-btn" id="acct-add" title="Add account">+</button></div>
+    <div class="scroll-y" style="flex:1" id="acct-list"></div>
+  </div>
+  <div class="acct-right">
+    <div class="toolbar">
+      <select class="f-sel" id="acct-filter-scope" style="width:130px">
+        <option value="">All scopes</option>
+        <option value="confirmed">Confirmed</option>
+        <option value="suspected">Suspected</option>
+        <option value="out">Out of scope</option>
+        <option value="unknown">Unknown</option>
+      </select>
+      <select class="f-sel" id="acct-filter-status" style="width:140px">
+        <option value="">All statuses</option>
+        <option value="compromised">Compromised</option>
+        <option value="suspected">Suspected</option>
+        <option value="rotated">Rotated</option>
+        <option value="disabled">Disabled</option>
+        <option value="clean">Clean</option>
+      </select>
+      <span style="margin-left:auto;font-size:var(--fs-sm);color:var(--text-muted)" id="acct-count"></span>
+      <button class="tb-btn red" id="acct-del">✕ Remove</button>
+    </div>
+    <div class="scroll-y" style="flex:1;padding:14px 16px" id="acct-detail">
+      <div class="no-sel"><div class="no-sel-icon">👤</div><span>SELECT OR ADD AN ACCOUNT</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- OPS: scope · decisions · evidence · handoff · containment -->
+<div class="view" id="view-ops">
+  <div class="toolbar">
+    <div class="submode-group" id="ops-mode-group">
+      <button type="button" class="submode-btn active" data-ops-mode="case">Case Ops</button>
+      <button type="button" class="submode-btn" data-ops-mode="contain">Containment</button>
+    </div>
+    <span style="margin-left:auto;font-size:var(--fs-sm);color:var(--text-muted)" id="ct-progress-label"></span>
+  </div>
+  <div id="ops-panel-case" class="ops-shell scroll-y" style="flex:1">
+    <div class="ops-grid">
+      <section class="ops-card ops-span-2">
+        <div class="ops-card-hdr">
+          <span>Scope / Blast Radius</span>
+          <span class="ops-card-hint">Confirmed · Suspected · Out of scope · Unknown</span>
+        </div>
+        <div class="ops-scope-summary" id="ops-scope-summary"></div>
+        <div class="ops-scope-cols" id="ops-scope-board"></div>
+      </section>
+
+      <section class="ops-card">
+        <div class="ops-card-hdr">
+          <span>Shift Handoff</span>
+          <button class="tb-btn" id="ops-handoff-save" style="height:20px;font-size:9px">Save</button>
+        </div>
+        <textarea id="ops-handoff" class="ops-handoff" placeholder="Current picture · active containment · next 3 actions · blind spots&#10;&#10;Example:&#10;• Domain compromised (DCSync) — assume full AD risk&#10;• Isolated JUMP-SRV02 + WORKSTATION-07&#10;• NEXT: krbtgt reset x2, rotate svc_backup, check remaining RDP sessions&#10;• BLIND: cloud mail forwarding rules not fully enumerated"></textarea>
+      </section>
+
+      <section class="ops-card ops-span-2">
+        <div class="ops-card-hdr">
+          <span>Decision / Comms Log</span>
+          <button class="tb-btn pri" id="ops-dec-add" style="height:20px;font-size:9px">+ Entry</button>
+        </div>
+        <div id="ops-decisions" class="ops-log"></div>
+      </section>
+
+      <section class="ops-card ops-span-2">
+        <div class="ops-card-hdr">
+          <span>Evidence Locker</span>
+          <button class="tb-btn pri" id="ops-ev-add" style="height:20px;font-size:9px">+ Item</button>
+        </div>
+        <div class="ops-card-hint" style="margin-bottom:8px">Metadata only — paths, hashes, tickets. No binary storage.</div>
+        <div id="ops-evidence" class="ops-evidence-list"></div>
+      </section>
+    </div>
+  </div>
+  <div id="ops-panel-contain" style="display:none;flex:1;flex-direction:column;overflow:hidden;min-height:0">
+    <div class="toolbar">
+      <button class="tb-btn pri" id="ct-add-task">+ Custom Task</button>
+      <button class="tb-btn" id="ct-reset-all">Reset All</button>
+    </div>
+    <div class="scroll-y" style="flex:1;padding:14px 16px;" id="ct-wrap"></div>
+  </div>
+</div>
+
+</div><!-- #app --></div><!-- #scale-wrap -->
+</div><!-- #screen-workspace -->
+
+<!-- Alert intake modal (was its own tab) -->
+<div id="intake-modal" class="modal-ov" style="display:none" aria-hidden="true">
+  <div class="modal intake-modal">
+    <div class="modal-title">Import Alert <button class="modal-close" id="intake-modal-x">x</button></div>
+    <div style="font-size:var(--fs-sm);color:var(--text-muted);margin-bottom:8px">Paste Sentinel, Defender, Splunk, CrowdStrike, syslog, or CEF</div>
+    <div class="intake-modal-body">
+      <div class="intake-modal-left">
+        <div class="panel-hdr">Raw Alert Input
+          <span style="display:flex;gap:6px">
+            <button class="tb-btn pri" id="intake-parse" style="height:20px;font-size:9px">⟳ Parse</button>
+            <button class="tb-btn" id="intake-clear" style="height:20px;font-size:9px">✕ Clear</button>
+          </span>
+        </div>
+        <textarea id="intake-raw" placeholder='{"TimeGenerated":"2025-06-10T02:14:33Z","Computer":"WIN-DC01","EventID":4662,"Activity":"DCSync","IpAddress":"198.51.100.42","AlertSeverity":"High"}'></textarea>
+      </div>
+      <div class="intake-modal-right">
+        <div class="panel-hdr">Parsed Preview</div>
+        <div class="scroll-y" style="flex:1;padding:10px 12px" id="intake-preview">
+          <div class="no-sel" style="height:100%"><div class="no-sel-icon">⟳</div><span>PASTE ALERT AND HIT PARSE</span></div>
+        </div>
+        <div style="border-top:1px solid var(--blue-border);padding:8px 12px;background:var(--panel);display:flex;gap:6px;flex-wrap:wrap">
+          <select class="f-sel" id="intake-dev-sel" style="flex:1"><option value="">— assign to device —</option></select>
+          <button class="tb-btn pri" id="intake-commit" disabled>+ Add to Device</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="display-panel" class="display-panel">
+  <button type="button" id="display-toggle" class="display-toggle" title="Display settings (Ctrl +/- to resize)">Aa</button>
+  <div id="display-popover" class="display-popover" hidden>
+    <div class="display-popover-title">Display</div>
+    <div class="display-section">
+      <div class="display-label">Text size</div>
+      <div class="display-presets">
+        <button type="button" class="display-preset" data-scale-preset="0.9">Small</button>
+        <button type="button" class="display-preset" data-scale-preset="1">Default</button>
+        <button type="button" class="display-preset" data-scale-preset="1.15">Large</button>
+        <button type="button" class="display-preset" data-scale-preset="1.3">XL</button>
+      </div>
+      <div class="display-range-row">
+        <input type="range" id="scale-range" min="0.75" max="1.75" step="0.05" value="1" aria-label="Text size"/>
+        <span id="scale-val">100%</span>
+      </div>
+    </div>
+    <div class="display-section">
+      <div class="display-label">Font</div>
+      <select id="font-profile" class="display-select" aria-label="Font profile"></select>
+      <div class="display-hint">Readable uses a clean sans-serif. Terminal keeps the IR aesthetic.</div>
+    </div>
+    <button type="button" id="scale-reset" class="display-reset">Reset to defaults</button>
+  </div>
+</div>
+
+
+<script src="js/utils.js"></script>
+<script src="js/mitre.js"></script>
+<script src="js/store.js"></script>
+<script src="js/screenshot.js"></script>
+<script src="js/demo-case.js"></script>
+<script src="js/library.js"></script>
+<script src="js/display.js"></script>
+<script src="js/workspace.js"></script>
+<script src="js/ir-ops.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
