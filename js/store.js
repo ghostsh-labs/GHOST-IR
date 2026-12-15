@@ -19,6 +19,8 @@ GHOST.createEmptyCase = function(meta) {
     devices: [],
     edges: [],
     notes: [],
+    shots: [],
+    strokes: [],
     canvasLinks: [],
     iocPane: { x: -360, y: 80 },
     iocs: [],
@@ -38,6 +40,8 @@ GHOST.createEmptyCase = function(meta) {
 GHOST.normalizeCaseState = function(state) {
   if (!state) return state;
   if (!state.notes) state.notes = [];
+  if (!state.shots) state.shots = [];
+  if (!state.strokes) state.strokes = [];
   if (!state.canvasLinks) state.canvasLinks = [];
   if (!state.iocPane) state.iocPane = { x: -360, y: 80 };
   if (!state.theories) state.theories = [];
@@ -107,6 +111,13 @@ GHOST.loadCase = function(caseId) {
 };
 
 GHOST.deleteCase = function(caseId) {
+  const existing = GHOST.loadCase(caseId);
+  if (existing && existing.shots && GHOST.releaseImage) {
+    existing.shots.forEach(function(sh) {
+      var key = sh && (sh.img || sh.imgId);
+      if (key) GHOST.releaseImage(key);
+    });
+  }
   localStorage.removeItem(CASE_PREFIX + caseId);
   const index = GHOST.getIndex();
   index.cases = index.cases.filter(function(c) { return c.id !== caseId; });
@@ -122,6 +133,7 @@ GHOST.summarizeCase = function(state) {
     caseId: state.meta.caseId,
     analyst: state.meta.analyst || '',
     status: state.meta.status || 'OPEN',
+    description: state.meta.description || '',
     updated: state.meta.updated || state.meta.created,
     deviceCount: (state.devices || []).length,
     eventCount: events,
@@ -154,6 +166,8 @@ GHOST.importCaseFromJSON = function(jsonText) {
   if (data.devices) state.devices = data.devices;
   if (data.edges) state.edges = data.edges;
   if (data.notes) state.notes = data.notes;
+  if (data.shots) state.shots = data.shots;
+  if (data.strokes) state.strokes = data.strokes;
   if (data.canvasLinks) state.canvasLinks = data.canvasLinks;
   if (data.iocPane) state.iocPane = data.iocPane;
   if (data.iocs) state.iocs = data.iocs;
@@ -164,9 +178,10 @@ GHOST.importCaseFromJSON = function(jsonText) {
   if (data.containment) state.containment = data.containment;
   if (data.theories) state.theories = data.theories;
   GHOST.normalizeCaseState(state);
+  const imagesReady = (data._images && GHOST.restoreImages) ? GHOST.restoreImages(data._images) : Promise.resolve();
   const caseId = GHOST.genId();
   GHOST.saveCase(caseId, state);
-  return { caseId: caseId, state: state };
+  return { caseId: caseId, state: state, imagesReady: imagesReady };
 };
 
 GHOST.currentCaseId = null;
@@ -201,16 +216,18 @@ GHOST.exportCaseJSON = function(caseId) {
   return JSON.stringify(state, null, 2);
 };
 
-/** Download a case as a .json file. */
+/** Download a case as a .json file, screenshots included. */
 GHOST.downloadCaseJSON = function(caseId) {
-  const json = GHOST.exportCaseJSON(caseId);
-  if (!json) return false;
   const state = GHOST.loadCase(caseId);
+  if (!state) return false;
   const name = (state.meta.caseId || caseId).replace(/[^\w.-]+/g, '_');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-  a.download = 'ghost_' + name + '.json';
-  a.click();
-  setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
+  const build = GHOST.caseJSONWithImages ? GHOST.caseJSONWithImages(state) : Promise.resolve(JSON.stringify(state, null, 2));
+  build.then(function(json) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    a.download = 'ghost_' + name + '.json';
+    a.click();
+    setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
+  });
   return true;
 };

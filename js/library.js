@@ -1,191 +1,229 @@
+/**
+ * GHOST//IR — Case Library Screen
+ */
 window.GHOST = window.GHOST || {};
 
-GHOST.showLibrary = function() {
-  document.getElementById('screen-library').classList.add('active');
-  document.getElementById('screen-workspace').classList.remove('active');
-  GHOST.renderCaseLibrary();
-};
+(function() {
+  'use strict';
 
-function caseMatchesQuery(entry, q) {
-  if (!q) return true;
-  q = q.toLowerCase();
-  var hay = [
-    entry.title,
-    entry.caseId,
-    entry.analyst,
-    entry.status,
-    entry.description
-  ].join(' ').toLowerCase();
-  return hay.indexOf(q) !== -1;
-}
+  var statusFilter = '';
 
-GHOST.renderCaseLibrary = function() {
-  const grid = document.getElementById('case-grid');
-  const index = GHOST.getIndex();
-  const qEl = document.getElementById('case-search');
-  const q = qEl ? qEl.value.trim() : '';
-  const cases = (index.cases || []).filter(function(entry) {
-    return caseMatchesQuery(entry, q);
-  });
-
-  const countEl = document.getElementById('case-count');
-  if (countEl) {
-    const total = (index.cases || []).length;
-    countEl.textContent = total
-      ? (q ? cases.length + ' of ' + total + ' cases' : total + (total === 1 ? ' case' : ' cases'))
-      : 'No cases';
+  function statusClass(st) {
+    var v = (st || 'OPEN').toUpperCase();
+    if (v === 'CLOSED') return 'status-closed';
+    if (v === 'CONTAINED') return 'status-contained';
+    if (v === 'IN PROGRESS') return 'status-in-progress';
+    return 'status-open';
   }
 
-  grid.innerHTML = '';
-
-  if (!(index.cases || []).length) {
-    grid.innerHTML =
-      '<div class="lib-empty">' +
-        '<div class="lib-empty-icon">⬡</div>' +
-        '<div class="lib-empty-title">No cases yet</div>' +
-        '<div class="lib-empty-desc">Create a case for each investigation. Cases stay separate — canvas, IOCs, timeline, and notes are per-case.</div>' +
-        '<button class="tb-btn pri" id="lib-demo">⬡ Open IR-2025 Demo</button>' +
-        '<button class="tb-btn" id="lib-empty-new" style="margin-left:6px">+ New Case</button>' +
-      '</div>';
-    document.getElementById('lib-demo').onclick = GHOST.openDemoCase;
-    document.getElementById('lib-empty-new').onclick = GHOST.showNewCaseModal;
-    return;
+  function caseMatches(entry, q) {
+    if (statusFilter && (entry.status || 'OPEN').toUpperCase() !== statusFilter) return false;
+    if (!q) return true;
+    q = q.toLowerCase();
+    var hay = [entry.title, entry.caseId, entry.analyst, entry.status, entry.description].join(' ').toLowerCase();
+    return hay.indexOf(q) !== -1;
   }
 
-  if (!cases.length) {
-    grid.innerHTML =
-      '<div class="lib-empty">' +
-        '<div class="lib-empty-title">No matches</div>' +
-        '<div class="lib-empty-desc">Try a different search, or clear the filter.</div>' +
-      '</div>';
-    return;
-  }
+  GHOST.showLibrary = function() {
+    document.getElementById('screen-library').classList.add('active');
+    document.getElementById('screen-workspace').classList.remove('active');
+    GHOST.renderCaseLibrary();
+  };
 
-  cases.forEach(function(entry) {
-    const card = document.createElement('div');
-    card.className = 'case-card';
-    const statusCls = entry.status === 'CLOSED' ? 'closed' : entry.status === 'CONTAINED' ? 'contained' : 'open';
-    card.innerHTML =
-      '<div class="case-card-top">' +
-        '<span class="case-card-status ' + statusCls + '">' + (entry.status || 'OPEN') + '</span>' +
-        '<div class="case-card-actions">' +
-          '<button class="case-card-menu" type="button" title="Export JSON" data-export="' + entry.id + '">↓</button>' +
-          '<button class="case-card-menu" type="button" title="Duplicate case" data-dup="' + entry.id + '">⧉</button>' +
-          '<button class="case-card-menu" type="button" title="Delete case" data-del="' + entry.id + '">×</button>' +
+  GHOST.renderCaseLibrary = function() {
+    var grid = document.getElementById('case-grid');
+    var index = GHOST.getIndex();
+    var qEl = document.getElementById('case-search');
+    var q = qEl ? qEl.value.trim() : '';
+    var allCases = index.cases || [];
+    var cases = allCases.filter(function(entry) { return caseMatches(entry, q); });
+
+    var countEl = document.getElementById('case-count');
+    if (countEl) {
+      countEl.textContent = allCases.length
+        ? (cases.length !== allCases.length
+            ? cases.length + ' of ' + allCases.length + ' cases'
+            : allCases.length + (allCases.length === 1 ? ' case' : ' cases'))
+        : '0 cases';
+    }
+
+    grid.innerHTML = '';
+
+    if (!allCases.length) {
+      grid.innerHTML =
+        '<div class="empty-state" style="grid-column:1/-1">' +
+          '<div class="empty-icon">' + GHOST.ghostEmblem(30) + '</div>' +
+          '<div class="empty-title">No cases in vault</div>' +
+          '<div class="empty-desc">Create an isolated investigation workspace or load the synthetic IR-2025 Operation Shadow Relay demo case.</div>' +
+          '<div class="empty-actions">' +
+            '<button type="button" class="btn btn-primary" id="lib-demo">' + GHOST.icon('sparkle', 15) + '<span>Open IR-2025 Demo</span></button>' +
+            '<button type="button" class="btn btn-ghost" id="lib-empty-new">' + GHOST.icon('plus', 15) + '<span>New Case</span></button>' +
+          '</div>' +
+        '</div>';
+      document.getElementById('lib-demo').onclick = GHOST.openDemoCase;
+      document.getElementById('lib-empty-new').onclick = GHOST.showNewCaseModal;
+      return;
+    }
+
+    if (!cases.length) {
+      grid.innerHTML =
+        '<div class="empty-state" style="grid-column:1/-1">' +
+          '<div class="empty-icon">' + GHOST.icon('search', 24) + '</div>' +
+          '<div class="empty-title">No matching cases</div>' +
+          '<div class="empty-desc">Try adjusting your search query or status filter.</div>' +
+        '</div>';
+      return;
+    }
+
+    cases.forEach(function(entry) {
+      var card = document.createElement('article');
+      card.className = 'case-card';
+      var safeId = GHOST.esc(entry.id);
+      var st = entry.status || 'OPEN';
+      card.innerHTML =
+        '<div class="case-card-top">' +
+          '<span class="status-badge ' + statusClass(st) + '">' + GHOST.esc(st) + '</span>' +
+          '<div class="case-card-actions">' +
+            '<button type="button" class="icon-btn btn-xs" title="Export JSON" data-export="' + safeId + '">' + GHOST.icon('download', 14) + '</button>' +
+            '<button type="button" class="icon-btn btn-xs" title="Duplicate case" data-dup="' + safeId + '">' + GHOST.icon('copy', 14) + '</button>' +
+            '<button type="button" class="icon-btn btn-xs danger" title="Delete case" data-del="' + safeId + '">' + GHOST.icon('trash', 14) + '</button>' +
+          '</div>' +
         '</div>' +
-      '</div>' +
-      '<div class="case-card-title">' + escapeHtml(entry.title || entry.caseId) + '</div>' +
-      '<div class="case-card-id">' + escapeHtml(entry.caseId) + '</div>' +
-      '<div class="case-card-stats">' +
-        '<span>' + (entry.deviceCount || 0) + ' devices</span>' +
-        '<span>' + (entry.eventCount || 0) + ' events</span>' +
-        '<span>' + (entry.iocCount || 0) + ' IOCs</span>' +
-      '</div>' +
-      '<div class="case-card-foot">' +
-        '<span>' + escapeHtml(entry.analyst || 'No analyst') + '</span>' +
-        '<span>' + (entry.updated || '').slice(0, 10) + '</span>' +
-      '</div>';
+        '<h2 class="case-card-title">' + GHOST.esc(entry.title || entry.caseId) + '</h2>' +
+        '<div class="case-card-id">' + GHOST.esc(entry.caseId) + '</div>' +
+        (entry.description ? '<p class="case-card-desc">' + GHOST.esc(entry.description) + '</p>' : '') +
+        '<div class="case-card-stats">' +
+          '<span class="case-stat-chip">' + GHOST.icon('devices', 13) + '<span>' + (entry.deviceCount || 0) + ' hosts</span></span>' +
+          '<span class="case-stat-chip">' + GHOST.icon('timeline', 13) + '<span>' + (entry.eventCount || 0) + ' events</span></span>' +
+          '<span class="case-stat-chip">' + GHOST.icon('iocs', 13) + '<span>' + (entry.iocCount || 0) + ' IOCs</span></span>' +
+        '</div>' +
+        '<div class="case-card-foot">' +
+          '<span>' + GHOST.esc(entry.analyst || 'Unassigned') + '</span>' +
+          '<span class="mono">' + GHOST.esc((entry.updated || '').slice(0, 10)) + '</span>' +
+        '</div>';
 
-    card.onclick = function(e) {
-      if (e.target.closest('[data-del],[data-export],[data-dup]')) return;
-      GHOST.openCase(entry.id);
-    };
+      card.onclick = function(e) {
+        if (e.target.closest('[data-del],[data-export],[data-dup]')) return;
+        GHOST.openCase(entry.id);
+      };
 
-    card.querySelector('[data-del]').onclick = function(e) {
-      e.stopPropagation();
-      if (!confirm('Delete case "' + (entry.title || entry.caseId) + '"? This cannot be undone.')) return;
-      GHOST.deleteCase(entry.id);
-      GHOST.renderCaseLibrary();
-      GHOST.toast('Case deleted', 'ok');
-    };
+      card.querySelector('[data-del]').onclick = function(e) {
+        e.stopPropagation();
+        if (!confirm('Delete case "' + (entry.title || entry.caseId) + '"? This cannot be undone.')) return;
+        GHOST.deleteCase(entry.id);
+        GHOST.renderCaseLibrary();
+        GHOST.toast('Case deleted', 'ok');
+      };
 
-    card.querySelector('[data-export]').onclick = function(e) {
-      e.stopPropagation();
-      if (GHOST.downloadCaseJSON(entry.id)) {
-        GHOST.toast('Exported ' + (entry.caseId || 'case'), 'ok');
-      } else {
-        GHOST.toast('Export failed', 'err');
-      }
-    };
+      card.querySelector('[data-export]').onclick = function(e) {
+        e.stopPropagation();
+        if (GHOST.downloadCaseJSON(entry.id)) {
+          GHOST.toast('Exported ' + (entry.caseId || 'case'), 'ok');
+        } else {
+          GHOST.toast('Export failed', 'err');
+        }
+      };
 
-    card.querySelector('[data-dup]').onclick = function(e) {
-      e.stopPropagation();
-      const result = GHOST.duplicateCase(entry.id);
-      if (!result) {
-        GHOST.toast('Duplicate failed', 'err');
-        return;
-      }
-      GHOST.renderCaseLibrary();
-      GHOST.toast('Duplicated as ' + result.state.meta.caseId, 'ok');
-    };
+      card.querySelector('[data-dup]').onclick = function(e) {
+        e.stopPropagation();
+        var result = GHOST.duplicateCase(entry.id);
+        if (!result) { GHOST.toast('Duplicate failed', 'err'); return; }
+        GHOST.renderCaseLibrary();
+        GHOST.toast('Duplicated as ' + result.state.meta.caseId, 'ok');
+      };
 
-    grid.appendChild(card);
-  });
-};
-
-function escapeHtml(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-GHOST.showNewCaseModal = function() {
-  const ov = document.createElement('div');
-  ov.className = 'modal-ov';
-  ov.innerHTML =
-    '<div class="modal"><div class="modal-title">New Case <button class="modal-close" id="nc-x">×</button></div>' +
-    '<div class="f-label">Case title</div><input class="f-in" id="nc-title" placeholder="Acme Corp — Ransomware" style="margin-bottom:10px"/>' +
-    '<div class="f-label">Case ID</div><input class="f-in" id="nc-id" value="' + GHOST.nextCaseId() + '" style="margin-bottom:10px"/>' +
-    '<div class="f-label">Analyst</div><input class="f-in" id="nc-analyst" placeholder="Your name" style="margin-bottom:12px"/>' +
-    '<div class="modal-actions"><button class="tb-btn" id="nc-c">Cancel</button><button class="tb-btn pri" id="nc-ok">Create & Open</button></div></div>';
-  document.body.appendChild(ov);
-  const close = function() { ov.remove(); };
-  document.getElementById('nc-x').onclick = close;
-  document.getElementById('nc-c').onclick = close;
-  document.getElementById('nc-ok').onclick = function() {
-    const title = document.getElementById('nc-title').value.trim();
-    const caseIdLabel = document.getElementById('nc-id').value.trim();
-    const analyst = document.getElementById('nc-analyst').value.trim();
-    if (!caseIdLabel) { GHOST.toast('Case ID required', 'err'); return; }
-    const result = GHOST.createCase({
-      caseId: caseIdLabel,
-      title: title || caseIdLabel,
-      analyst: analyst
+      grid.appendChild(card);
     });
-    close();
-    GHOST.openCase(result.caseId);
   };
-  document.getElementById('nc-title').focus();
-};
 
-GHOST.initLibrary = function() {
-  GHOST.ensureDemoCase();
-  document.getElementById('btn-demo-case').onclick = GHOST.openDemoCase;
-  document.getElementById('btn-new-case').onclick = GHOST.showNewCaseModal;
-  document.getElementById('btn-import-case').onclick = function() {
-    document.getElementById('case-import-file').click();
-  };
-  document.getElementById('case-import-file').onchange = function(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = function(ev) {
-      try {
-        const result = GHOST.importCaseFromJSON(ev.target.result);
-        GHOST.toast('Case imported', 'ok');
-        GHOST.openCase(result.caseId);
-      } catch (err) {
-        GHOST.toast('Invalid case JSON', 'err');
-      }
+  GHOST.showNewCaseModal = function() {
+    var ov = document.createElement('div');
+    ov.className = 'modal-ov';
+    ov.innerHTML =
+      '<div class="modal">' +
+        '<div class="modal-hdr">' +
+          '<div><h2 class="modal-title">New Case</h2><p class="modal-sub">Create an isolated browser-local investigation</p></div>' +
+          '<button type="button" class="icon-btn" id="nc-x">' + GHOST.icon('x', 16) + '</button>' +
+        '</div>' +
+        '<div class="form-stack">' +
+          '<div class="field"><label class="field-label" for="nc-title">Case Title</label><input class="input" id="nc-title" placeholder="Acme Corp — Ransomware Triage"/></div>' +
+          '<div class="form-grid-2">' +
+            '<div class="field"><label class="field-label" for="nc-id">Case ID</label><input class="input input-mono" id="nc-id" value="' + GHOST.esc(GHOST.nextCaseId()) + '"/></div>' +
+            '<div class="field"><label class="field-label" for="nc-analyst">Lead Analyst</label><input class="input" id="nc-analyst" placeholder="Analyst handle"/></div>' +
+          '</div>' +
+          '<div class="field"><label class="field-label" for="nc-desc">Initial Summary (optional)</label><textarea class="textarea" id="nc-desc" rows="2" placeholder="Initial trigger, alerting source, or scope notes…"></textarea></div>' +
+        '</div>' +
+        '<div class="modal-actions">' +
+          '<button type="button" class="btn btn-ghost" id="nc-c">Cancel</button>' +
+          '<button type="button" class="btn btn-primary" id="nc-ok">Create &amp; Open</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(ov);
+    var close = function() { ov.remove(); };
+    ov.onclick = function(e) { if (e.target === ov) close(); };
+    document.getElementById('nc-x').onclick = close;
+    document.getElementById('nc-c').onclick = close;
+    var submit = function() {
+      var title = document.getElementById('nc-title').value.trim();
+      var caseIdLabel = document.getElementById('nc-id').value.trim();
+      var analyst = document.getElementById('nc-analyst').value.trim();
+      var desc = document.getElementById('nc-desc').value.trim();
+      if (!caseIdLabel) { GHOST.toast('Case ID required', 'err'); return; }
+      var result = GHOST.createCase({
+        caseId: caseIdLabel,
+        title: title || caseIdLabel,
+        analyst: analyst,
+        description: desc
+      });
+      close();
+      GHOST.openCase(result.caseId);
     };
-    reader.readAsText(file);
-    e.target.value = '';
+    document.getElementById('nc-ok').onclick = submit;
+    document.getElementById('nc-title').onkeydown = function(e) { if (e.key === 'Enter') submit(); };
+    document.getElementById('nc-title').focus();
   };
-  const search = document.getElementById('case-search');
-  if (search) {
-    search.oninput = function() { GHOST.renderCaseLibrary(); };
-  }
-  GHOST.showLibrary();
-};
+
+  GHOST.initLibrary = function() {
+    GHOST.ensureDemoCase();
+    document.getElementById('btn-demo-case').onclick = GHOST.openDemoCase;
+    document.getElementById('btn-new-case').onclick = GHOST.showNewCaseModal;
+    document.getElementById('btn-import-case').onclick = function() {
+      document.getElementById('case-import-file').click();
+    };
+    document.getElementById('case-import-file').onchange = function(e) {
+      var file = e.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function(ev) {
+        try {
+          var result = GHOST.importCaseFromJSON(ev.target.result);
+          Promise.resolve(result.imagesReady).then(function() {
+            GHOST.toast('Case imported', 'ok');
+            GHOST.openCase(result.caseId);
+          });
+        } catch (err) {
+          GHOST.toast('Invalid case JSON', 'err');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    };
+
+    var search = document.getElementById('case-search');
+    if (search) search.oninput = function() { GHOST.renderCaseLibrary(); };
+
+    var filterWrap = document.getElementById('lib-status-filters');
+    if (filterWrap) {
+      filterWrap.querySelectorAll('[data-lib-status]').forEach(function(btn) {
+        btn.onclick = function() {
+          filterWrap.querySelectorAll('[data-lib-status]').forEach(function(b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          statusFilter = btn.getAttribute('data-lib-status') || '';
+          GHOST.renderCaseLibrary();
+        };
+      });
+    }
+
+    GHOST.showLibrary();
+  };
+})();

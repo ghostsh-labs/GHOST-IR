@@ -1,64 +1,43 @@
+/**
+ * GHOST//IR — Display scale & font profile preferences
+ * Drives --ui-scale on <html> so rem-based typography & spacing scale cleanly.
+ */
 window.GHOST = window.GHOST || {};
 
 (function() {
-  var SCALE_KEY = 'ir_ghost_scale';
-  var FONT_KEY = 'ir_ghost_font';
-  var MIN = 0.75, MAX = 1.75, STEP = 0.05;
-  var PRESETS = [
-    { id: 'small', label: 'Small', value: 0.9 },
-    { id: 'default', label: 'Default', value: 1 },
-    { id: 'large', label: 'Large', value: 1.15 },
-    { id: 'xl', label: 'XL', value: 1.3 }
-  ];
+  'use strict';
 
-  var FONT_PROFILES = {
-    terminal: {
-      label: 'Terminal',
-      mono: "'Share Tech Mono', monospace",
-      heading: "'Rajdhani', sans-serif",
-      lineHeight: 1.45
+  var SCALE_KEY = 'ghost_ir_scale_v6';
+  var FONT_KEY = 'ghost_ir_font_v6';
+  var MIN = 0.85, MAX = 1.3, STEP = 0.05;
+
+  var PROFILES = {
+    site: {
+      label: 'Site Default (Inter + Mono)',
+      heading: "'Inter', system-ui, sans-serif",
+      mono: "'JetBrains Mono', monospace"
     },
-    readable: {
-      label: 'Readable',
-      mono: "'Inter', system-ui, -apple-system, sans-serif",
-      heading: "'Inter', system-ui, -apple-system, sans-serif",
-      lineHeight: 1.6
-    },
-    classic: {
-      label: 'Classic',
-      mono: "'IBM Plex Sans', system-ui, sans-serif",
-      heading: "'IBM Plex Sans', system-ui, sans-serif",
-      lineHeight: 1.55
+    mono: {
+      label: 'Terminal Mono (JetBrains)',
+      heading: "'JetBrains Mono', monospace",
+      mono: "'JetBrains Mono', monospace"
     }
   };
 
-  var FS_BASE = {
-    '--fs-xs': 8,
-    '--fs-sm': 9,
-    '--fs-base': 11,
-    '--fs-md': 13,
-    '--fs-lg': 15,
-    '--fs-xl': 18
-  };
-
   var currentScale = 1;
-  var currentFont = 'terminal';
+  var currentFont = 'site';
   var popoverOpen = false;
 
   function roundScale(v) {
     v = Math.round(Math.min(MAX, Math.max(MIN, v)) / STEP) * STEP;
-    return Math.round(v * 1000) / 1000;
+    return Math.round(v * 100) / 100;
   }
 
   function applyScale(v, opts) {
     opts = opts || {};
     v = roundScale(v);
     currentScale = v;
-    var root = document.documentElement;
-    root.style.setProperty('--ui-s', String(v));
-    Object.keys(FS_BASE).forEach(function(token) {
-      root.style.setProperty(token, (FS_BASE[token] * v) + 'px');
-    });
+    document.documentElement.style.setProperty('--ui-scale', String(v));
 
     var label = document.getElementById('scale-val');
     var range = document.getElementById('scale-range');
@@ -66,40 +45,31 @@ window.GHOST = window.GHOST || {};
     if (range && !opts.skipRange) range.value = String(v);
 
     document.querySelectorAll('[data-scale-preset]').forEach(function(btn) {
-      var active = Math.abs(parseFloat(btn.dataset.scalePreset) - v) < 0.001;
+      var active = Math.abs(parseFloat(btn.dataset.scalePreset) - v) < 0.005;
       btn.classList.toggle('active', active);
     });
 
     try { localStorage.setItem(SCALE_KEY, String(v)); } catch (e) {}
-
-    if (typeof resizeCV === 'function') {
-      setTimeout(function() { resizeCV(); if (typeof renderCanvas === 'function') renderCanvas(); }, 20);
+    if (typeof GHOST.rerequestCanvas === 'function') {
+      setTimeout(function() { GHOST.rerequestCanvas(); }, 20);
     }
   }
 
   function applyFont(profile, opts) {
     opts = opts || {};
-    if (!FONT_PROFILES[profile]) profile = 'terminal';
+    if (!PROFILES[profile]) profile = 'site';
     currentFont = profile;
     document.documentElement.dataset.font = profile;
-    var p = FONT_PROFILES[profile];
-    var root = document.documentElement;
-    root.style.setProperty('--mono', p.mono);
-    root.style.setProperty('--raj', p.heading);
-    root.style.setProperty('--ui-line-height', String(p.lineHeight));
-
     var sel = document.getElementById('font-profile');
     if (sel && !opts.skipSelect) sel.value = profile;
-
     try { localStorage.setItem(FONT_KEY, profile); } catch (e) {}
-
-    if (typeof renderCanvas === 'function') {
-      setTimeout(renderCanvas, 10);
+    if (typeof GHOST.rerequestCanvas === 'function') {
+      setTimeout(function() { GHOST.rerequestCanvas(); }, 20);
     }
   }
 
   GHOST.getDisplayFonts = function() {
-    var p = FONT_PROFILES[currentFont] || FONT_PROFILES.terminal;
+    var p = PROFILES[currentFont] || PROFILES.site;
     return { mono: p.mono, heading: p.heading, profile: currentFont };
   };
 
@@ -107,17 +77,16 @@ window.GHOST = window.GHOST || {};
     return currentScale;
   };
 
-  window._applyScale = applyScale;
-
   function togglePopover(force) {
     var pop = document.getElementById('display-popover');
+    var btn = document.getElementById('display-toggle');
     if (!pop) return;
     popoverOpen = typeof force === 'boolean' ? force : !popoverOpen;
     pop.hidden = !popoverOpen;
-    document.getElementById('display-toggle').classList.toggle('open', popoverOpen);
+    if (btn) btn.classList.toggle('active', popoverOpen);
   }
 
-  function initDisplayPanel() {
+  GHOST.initDisplayPanel = function() {
     var toggle = document.getElementById('display-toggle');
     var pop = document.getElementById('display-popover');
     var range = document.getElementById('scale-range');
@@ -136,30 +105,19 @@ window.GHOST = window.GHOST || {};
       togglePopover(false);
     });
 
-    PRESETS.forEach(function(p) {
-      var btn = document.querySelector('[data-scale-preset="' + p.value + '"]');
-      if (!btn) return;
-      btn.textContent = p.label;
-      btn.onclick = function() { applyScale(p.value); };
+    document.querySelectorAll('[data-scale-preset]').forEach(function(btn) {
+      btn.onclick = function() { applyScale(parseFloat(btn.dataset.scalePreset)); };
     });
 
     if (range) {
-      range.min = String(MIN);
-      range.max = String(MAX);
-      range.step = String(STEP);
       range.oninput = function() { applyScale(parseFloat(range.value), { skipRange: true }); };
     }
-
     if (reset) {
-      reset.onclick = function() {
-        applyScale(1);
-        applyFont('terminal');
-      };
+      reset.onclick = function() { applyScale(1); applyFont('site'); };
     }
-
     if (fontSel) {
-      fontSel.innerHTML = Object.keys(FONT_PROFILES).map(function(id) {
-        return '<option value="' + id + '">' + FONT_PROFILES[id].label + '</option>';
+      fontSel.innerHTML = Object.keys(PROFILES).map(function(id) {
+        return '<option value="' + id + '">' + PROFILES[id].label + '</option>';
       }).join('');
       fontSel.onchange = function() { applyFont(fontSel.value); };
     }
@@ -175,23 +133,16 @@ window.GHOST = window.GHOST || {};
       }
     });
 
-    var savedScale = 1;
-    var savedFont = 'terminal';
+    var savedScale = 1, savedFont = 'site';
     try {
-      var storedScale = parseFloat(localStorage.getItem(SCALE_KEY));
-      if (!isNaN(storedScale) && storedScale >= MIN && storedScale <= MAX) savedScale = storedScale;
-      var storedFont = localStorage.getItem(FONT_KEY);
-      if (storedFont && FONT_PROFILES[storedFont]) savedFont = storedFont;
+      var s = parseFloat(localStorage.getItem(SCALE_KEY));
+      if (!isNaN(s) && s >= MIN && s <= MAX) savedScale = s;
+      var f = localStorage.getItem(FONT_KEY);
+      if (f && PROFILES[f]) savedFont = f;
     } catch (e) {}
 
     applyFont(savedFont, { skipSelect: true });
     if (fontSel) fontSel.value = savedFont;
     applyScale(savedScale);
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initDisplayPanel);
-  } else {
-    initDisplayPanel();
-  }
+  };
 })();
