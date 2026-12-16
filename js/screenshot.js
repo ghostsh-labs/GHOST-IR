@@ -19,15 +19,7 @@ GHOST.readClipboardImage = async function() {
   throw new Error('No image on clipboard — capture with Win+Shift+S, then press Ctrl+Shift+S');
 };
 
-GHOST.ocrImage = async function(url, onProgress) {
-  if (typeof Tesseract === 'undefined') throw new Error('Tesseract not loaded');
-  var result = await Tesseract.recognize(url, 'eng', {
-    logger: function(m) {
-      if (onProgress && m.status === 'recognizing text') onProgress(Math.round((m.progress || 0) * 100));
-    }
-  });
-  return result.data.text || '';
-};
+GHOST.ocrImage = function(url) { return GHOST.ocrQueued(url); };
 
 GHOST.openScreenshotModal = function(opts) {
   opts = opts || {};
@@ -71,7 +63,10 @@ GHOST.openScreenshotModal = function(opts) {
       o.textContent = d.name;
       sel.appendChild(o);
     });
-    if (state.selDev) sel.value = state.selDev;
+    sel.onchange = function() {
+      if (sel.value) document.getElementById('ss-new-dev').value = '';
+    };
+    document.getElementById('ss-new-dev').oninput = function() { sel.value = ''; };
   }
 
   var imageUrl = null;
@@ -82,33 +77,42 @@ GHOST.openScreenshotModal = function(opts) {
   ov.onclick = function(e) { if (e.target === ov) close(); };
 
   async function loadImageFromBlob(blob) {
+    if (!ov.isConnected) return;
     if (imageUrl) URL.revokeObjectURL(imageUrl);
     imageUrl = URL.createObjectURL(blob);
     document.getElementById('ss-area').innerHTML = '<img src="' + imageUrl + '" style="max-width:100%;max-height:126px;border-radius:6px"/>';
     document.getElementById('ss-st').innerHTML = '<span class="spin">' + GHOST.icon('refresh', 13) + '</span> Running OCR…';
+    const current = imageUrl;
+    ov.querySelector('#ss-txt').value = '';
+    ov.querySelector('#ss-new-dev').value = '';
+    const submit = ov.querySelector('#ss-ok');
+    submit.disabled = true;
     try {
-      var text = await GHOST.ocrImage(imageUrl, function(pct) {
-        document.getElementById('ss-st').textContent = 'Running OCR… ' + pct + '%';
-      });
+      const text = await GHOST.ocrImage(current);
+      if (!ov.isConnected || current !== imageUrl) return;
       document.getElementById('ss-txt').value = text;
-      document.getElementById('ss-st').textContent = 'OCR complete — review and edit lines before adding';
-      if (!document.getElementById('ss-new-dev').value) {
-        var hostMatch = text.match(/\b(?:Computer|Host|Device|Hostname)[:\s]+([A-Za-z0-9_-]+)/i);
-        if (hostMatch) document.getElementById('ss-new-dev').value = hostMatch[1].toUpperCase();
-      }
+      document.getElementById('ss-st').textContent = 'OCR complete — review before adding';
+      const hosts = GHOST.parseShotText(text).hosts;
+      const input = document.getElementById('ss-new-dev');
+      if (!sel.value && hosts.length === 1) input.value = hosts[0];
     } catch (e) {
+      if (!ov.isConnected || current !== imageUrl) return;
       document.getElementById('ss-st').textContent = 'OCR failed — paste or type text manually';
       GHOST.toast('OCR failed', 'err');
+    } finally {
+      if (current === imageUrl) submit.disabled = false;
     }
   }
 
   async function readClipboard() {
     try {
       var img = await GHOST.readClipboardImage();
+      URL.revokeObjectURL(img.url);
       await loadImageFromBlob(img.blob);
     } catch (e) {
       try {
         var text = await navigator.clipboard.readText();
+        if (!ov.isConnected) return;
         if (text && text.trim()) {
           document.getElementById('ss-txt').value = text;
           document.getElementById('ss-st').textContent = 'Text loaded from clipboard';
@@ -128,12 +132,11 @@ GHOST.openScreenshotModal = function(opts) {
   document.getElementById('ss-ok').onclick = function() {
     var text = document.getElementById('ss-txt').value.trim();
     if (!text) { GHOST.toast('Nothing to add', 'err'); return; }
-    onCommit({
+    if (onCommit({
       text: text,
       devId: document.getElementById('ss-dev').value,
       newDevName: document.getElementById('ss-new-dev').value.trim()
-    });
-    close();
+    }) !== false) close();
   };
 
   ov.addEventListener('paste', function(e) {
@@ -145,7 +148,7 @@ GHOST.openScreenshotModal = function(opts) {
         loadImageFromBlob(items[i].getAsFile());
         return;
       }
-      if (items[i].type === 'text/plain') {
+      if (items[i].type === 'text/plain' && !GHOST.isTypingTarget(e.target)) {
         items[i].getAsString(function(t) {
           document.getElementById('ss-txt').value = t;
           document.getElementById('ss-st').textContent = 'Text pasted';
@@ -158,7 +161,7 @@ GHOST.openScreenshotModal = function(opts) {
   if (presetText) document.getElementById('ss-txt').value = presetText;
   else if (opts.autoRead !== false) readClipboard();
 
-  setTimeout(function() { document.getElementById('ss-area').focus(); }, 60);
+  setTimeout(function() { if (ov.isConnected) ov.querySelector('#ss-area').focus(); }, 60);
 };
 
 GHOST._screenshotHandler = null;

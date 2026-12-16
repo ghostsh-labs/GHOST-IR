@@ -20,7 +20,7 @@ GHOST.buildDemoCaseState = function() {
     iocPane: { x: -420, y: 20 },
     devices: [
       {
-        id: 'dev1', name: 'WORKSTATION-07', type: 'workstation', scope: 'confirmed', x: 20, y: 300,
+        id: 'dev1', name: 'WORKSTATION-07', type: 'workstation', scope: 'confirmed', x: 0, y: 250,
         events: [
           { id: 'e01', ts: '2025-06-09 18:22:11', action: 'User opened invoice_Q2.docx.lnk from spearphish', severity: 'medium', source: 'Defender', mitre: ['T1566.001'], iocs: ['ioc6'] },
           { id: 'e02', ts: '2025-06-09 18:24:55', action: 'PowerShell -enc spawned from WINWORD parent', severity: 'high', source: 'Sentinel', mitre: ['T1059.001'], iocs: ['ioc7'] },
@@ -30,21 +30,21 @@ GHOST.buildDemoCaseState = function() {
         ]
       },
       {
-        id: 'dev2', name: 'VPN-GW01', type: 'network', scope: 'suspected', x: 20, y: 80,
+        id: 'dev2', name: 'VPN-GW01', type: 'network', scope: 'suspected', x: 0, y: 100,
         events: [
           { id: 'e06', ts: '2025-06-10 01:52:18', action: 'VPN auth success — svc_backup from 198.51.100.42', severity: 'high', source: 'VPN Logs', mitre: ['T1133'], iocs: ['ioc1', 'ioc9'] },
           { id: 'e07', ts: '2025-06-10 02:03:44', action: 'Split-tunnel bypass attempt to 198.51.100.42:53', severity: 'medium', source: 'FW-PERIM01', mitre: ['T1071.004'], iocs: ['ioc1', 'ioc2'] }
         ]
       },
       {
-        id: 'dev3', name: 'FW-PERIM01', type: 'network', scope: 'out', x: 200, y: 20,
+        id: 'dev3', name: 'FW-PERIM01', type: 'network', scope: 'out', x: 0, y: -10,
         events: [
           { id: 'e08', ts: '2025-06-10 01:56:10', action: 'DNS tunnel heuristic — 198.51.100.42 UDP/53 high entropy', severity: 'high', source: 'Firewall', mitre: ['T1071.004'], iocs: ['ioc1', 'ioc2'] },
           { id: 'e09', ts: '2025-06-10 02:19:55', action: 'Blocked SMB egress to 185.220.101.33', severity: 'medium', source: 'Firewall', mitre: ['T1048'], iocs: ['ioc10'] }
         ]
       },
       {
-        id: 'dev4', name: 'WORKSTATION-12', type: 'workstation', scope: 'confirmed', x: 200, y: 380,
+        id: 'dev4', name: 'WORKSTATION-12', type: 'workstation', scope: 'confirmed', x: 225, y: 375,
         events: [
           { id: 'e10', ts: '2025-06-10 02:08:17', action: 'PsExec remote service install from WORKSTATION-07', severity: 'high', source: 'Sentinel', mitre: ['T1021.002'], iocs: ['ioc11'] },
           { id: 'e11', ts: '2025-06-10 02:11:42', action: 'Mimikatz sekurlsa::logonpasswords in memory', severity: 'critical', source: 'EDR', mitre: ['T1003.001'], iocs: ['ioc12'] },
@@ -52,7 +52,7 @@ GHOST.buildDemoCaseState = function() {
         ]
       },
       {
-        id: 'dev5', name: 'JUMP-SRV02', type: 'server', scope: 'confirmed', x: 380, y: 200,
+        id: 'dev5', name: 'JUMP-SRV02', type: 'server', scope: 'confirmed', x: 225, y: 200,
         events: [
           { id: 'e13', ts: '2025-06-10 02:12:55', action: 'Interactive logon — CORP\\j.smith (unusual for jump host)', severity: 'medium', source: 'EventLog', mitre: ['T1078'], iocs: ['ioc9'] },
           { id: 'e14', ts: '2025-06-10 02:15:30', action: 'SMB admin$ write — paexec.exe staged', severity: 'high', source: 'Sentinel', mitre: ['T1021.002', 'T1105'], iocs: ['ioc11'] },
@@ -60,7 +60,7 @@ GHOST.buildDemoCaseState = function() {
         ]
       },
       {
-        id: 'dev6', name: 'FS-CORP01', type: 'server', scope: 'confirmed', x: 560, y: 340,
+        id: 'dev6', name: 'FS-CORP01', type: 'server', scope: 'confirmed', x: 450, y: 375,
         events: [
           { id: 'e16', ts: '2025-06-10 02:20:11', action: 'PsExec remote shell — whoami /all, net group', severity: 'high', source: 'Sentinel', mitre: ['T1021.002', 'T1083'], iocs: ['ioc11'] },
           { id: 'e17', ts: '2025-06-10 02:22:48', action: 'Archive staging 14.2 GB in \\IT\\_staging\\export.zip', severity: 'high', source: 'DLP', mitre: ['T1041'], iocs: ['ioc13'] },
@@ -68,7 +68,7 @@ GHOST.buildDemoCaseState = function() {
         ]
       },
       {
-        id: 'dev7', name: 'SQL-PROD01', type: 'server', scope: 'confirmed', x: 560, y: 160,
+        id: 'dev7', name: 'SQL-PROD01', type: 'server', scope: 'confirmed', x: 450, y: 240,
         events: [
           { id: 'e19', ts: '2025-06-10 02:21:05', action: 'xp_cmdshell enabled via sa credential', severity: 'critical', source: 'SQL Audit', mitre: ['T1059.003'], iocs: ['ioc15'] },
           { id: 'e20', ts: '2025-06-10 02:23:19', action: 'Bulk export HR.Payroll table to CSV', severity: 'high', source: 'DLP', mitre: ['T1041'], iocs: [] },
@@ -76,14 +76,14 @@ GHOST.buildDemoCaseState = function() {
         ]
       },
       {
-        id: 'dev8', name: 'EXCH-MAIL01', type: 'server', scope: 'confirmed', x: 560, y: 20,
+        id: 'dev8', name: 'EXCH-MAIL01', type: 'server', scope: 'confirmed', x: 450, y: 80,
         events: [
           { id: 'e22', ts: '2025-06-10 02:28:12', action: 'Mailbox search — 340 messages exfil keyword "acquisition"', severity: 'high', source: 'M365', mitre: ['T1114'], iocs: [] },
           { id: 'e23', ts: '2025-06-10 02:30:55', action: 'New-InboxRule forwarding to external Gmail', severity: 'high', source: 'M365', mitre: ['T1114.003'], iocs: ['ioc16'] }
         ]
       },
       {
-        id: 'dev9', name: 'WIN-DC01', type: 'server', scope: 'confirmed', x: 760, y: 120,
+        id: 'dev9', name: 'WIN-DC01', type: 'server', scope: 'confirmed', x: 675, y: 150,
         events: [
           { id: 'e24', ts: '2025-06-10 02:32:18', action: 'DCSync — DRSUAPI replication from JUMP-SRV02', severity: 'critical', source: 'Sentinel', mitre: ['T1003.006'], iocs: [] },
           { id: 'e25', ts: '2025-06-10 02:34:44', action: 'Golden ticket indicators — krbtgt NTLM anomaly', severity: 'critical', source: 'Sentinel', mitre: ['T1558.001'], iocs: ['ioc17'] },
@@ -91,14 +91,14 @@ GHOST.buildDemoCaseState = function() {
         ]
       },
       {
-        id: 'dev10', name: 'WIN-DC02', type: 'server', scope: 'suspected', x: 760, y: 280,
+        id: 'dev10', name: 'WIN-DC02', type: 'server', scope: 'suspected', x: 675, y: 265,
         events: [
           { id: 'e27', ts: '2025-06-10 02:38:15', action: 'Replication partner change attempt blocked', severity: 'high', source: 'EventLog', mitre: ['T1003.006'], iocs: [] },
           { id: 'e28', ts: '2025-06-10 02:40:33', action: 'Suspicious LDAP query — (objectClass=trustedDomain)', severity: 'medium', source: 'Sentinel', mitre: ['T1087.002'], iocs: [] }
         ]
       },
       {
-        id: 'dev11', name: 'BACKUP-VEEAM', type: 'server', scope: 'confirmed', x: 960, y: 200,
+        id: 'dev11', name: 'BACKUP-VEEAM', type: 'server', scope: 'confirmed', x: 900, y: 150,
         events: [
           { id: 'e29', ts: '2025-06-10 02:42:11', action: 'vssadmin delete shadows /all /quiet', severity: 'critical', source: 'Defender', mitre: ['T1490'], iocs: ['ioc18'] },
           { id: 'e30', ts: '2025-06-10 02:43:28', action: 'wbadmin delete catalog — backup recovery inhibited', severity: 'critical', source: 'Defender', mitre: ['T1490'], iocs: [] },
@@ -106,28 +106,28 @@ GHOST.buildDemoCaseState = function() {
         ]
       },
       {
-        id: 'dev12', name: 'AAD-CONNECT', type: 'server', scope: 'suspected', x: 760, y: 420,
+        id: 'dev12', name: 'AAD-CONNECT', type: 'server', scope: 'suspected', x: 675, y: 375,
         events: [
           { id: 'e32', ts: '2025-06-10 02:46:44', action: 'Azure AD Connect sync account password spray', severity: 'high', source: 'Entra ID', mitre: ['T1110'], iocs: ['ioc9'] },
           { id: 'e33', ts: '2025-06-10 02:48:19', action: 'MSOL_* service principal credential export attempt', severity: 'critical', source: 'Sentinel', mitre: ['T1003'], iocs: [] }
         ]
       },
       {
-        id: 'dev13', name: 'WSUS-SRV01', type: 'server', scope: 'suspected', x: 960, y: 380,
+        id: 'dev13', name: 'WSUS-SRV01', type: 'server', scope: 'suspected', x: 900, y: 375,
         events: [
           { id: 'e34', ts: '2025-06-10 02:50:02', action: 'Unsigned update package uploaded — update_kb503412.exe', severity: 'high', source: 'WSUS Logs', mitre: ['T1195.002'], iocs: ['ioc19', 'ioc20'] },
           { id: 'e35', ts: '2025-06-10 02:52:17', action: 'Client pull from WORKSTATION-07 — rejected by EDR', severity: 'medium', source: 'EDR', mitre: ['T1195.002'], iocs: ['ioc19'] }
         ]
       },
       {
-        id: 'dev14', name: 'SENTINEL-CL', type: 'server', scope: 'out', x: 380, y: -40,
+        id: 'dev14', name: 'SENTINEL-CL', type: 'server', scope: 'out', x: 225, y: -10,
         events: [
           { id: 'e36', ts: '2025-06-10 02:54:33', action: 'Detection rule fired: DCSync + VSS within 15 min', severity: 'high', source: 'Sentinel', mitre: [], iocs: [] },
           { id: 'e37', ts: '2025-06-10 03:01:12', action: 'Case IR-2025-001 auto-created — 47 correlated alerts', severity: 'medium', source: 'SOAR', mitre: [], iocs: [] }
         ]
       },
       {
-        id: 'dev15', name: 'C2-INFRA', type: 'external', scope: 'confirmed', x: 980, y: 20,
+        id: 'dev15', name: 'C2-INFRA', type: 'external', scope: 'confirmed', x: 900, y: -10,
         events: [
           { id: 'e38', ts: '2025-06-10 01:56:10', action: 'DNS tunnel beacon — update-service.azureedge.net', severity: 'high', source: 'Threat Intel', mitre: ['T1071.004'], iocs: ['ioc1', 'ioc2', 'ioc5'] },
           { id: 'e39', ts: '2025-06-10 02:27:55', action: 'HTTPS callback POST /beacon — 2.1 MB exfil chunk', severity: 'high', source: 'Firewall', mitre: ['T1071.001', 'T1041'], iocs: ['ioc1', 'ioc5'] },
@@ -158,13 +158,13 @@ GHOST.buildDemoCaseState = function() {
       { id: 'ed20', a: 'dev11', b: 'dev15' }
     ],
     notes: [
-      { id: 'n1', x: -80, y: 240, text: 'Patient zero: WORKSTATION-07\nSpearphish → Quick Assist\nAttacker IP 198.51.100.42' },
-      { id: 'n2', x: 140, y: 300, text: 'Hands-on-keyboard confirmed\nQuick Assist + ditto_tunnel RAT\nTreat as active adversary' },
-      { id: 'n3', x: 340, y: 100, text: 'Jump host pivot\nj.smith creds likely harvested\nRDP chain to tier-1 servers' },
-      { id: 'n4', x: 700, y: 60, text: 'DOMAIN COMPROMISE\nDCSync on DC01 @ 02:32\nReset krbtgt ×2 before recovery' },
-      { id: 'n5', x: 900, y: 120, text: 'Impact phase detected\nVSS + wbadmin wipe on BACKUP-VEEAM\nPrep for ransomware?' },
-      { id: 'n6', x: 520, y: 460, text: 'C2: DNS tunnel + HTTPS beacon\nExfil ~14 GB from file server\nBlock 198.51.100.42 at perimeter' },
-      { id: 'n7', x: 180, y: -20, text: 'SOC timeline\n02:54 correlated detection\nContainment in progress' }
+      { id: 'n1', x: 0, y: 375, text: 'Patient zero: WORKSTATION-07\nSpearphish → Quick Assist\nAttacker IP 198.51.100.42' },
+      { id: 'n2', x: 225, y: 510, text: 'Hands-on-keyboard confirmed\nQuick Assist + ditto_tunnel RAT\nTreat as active adversary' },
+      { id: 'n3', x: 225, y: 85, text: 'Jump host pivot\nj.smith creds likely harvested\nRDP chain to tier-1 servers' },
+      { id: 'n4', x: 675, y: 20, text: 'DOMAIN COMPROMISE\nDCSync on DC01 @ 02:32\nReset krbtgt ×2 before recovery' },
+      { id: 'n5', x: 900, y: 245, text: 'Impact phase detected\nVSS + wbadmin wipe on BACKUP-VEEAM\nPrep for ransomware?' },
+      { id: 'n6', x: 675, y: 510, text: 'C2: DNS tunnel + HTTPS beacon\nExfil ~14 GB from file server\nBlock 198.51.100.42 at perimeter' },
+      { id: 'n7', x: 225, y: -140, text: 'SOC timeline\n02:54 correlated detection\nContainment in progress' }
     ],
     canvasLinks: [
       { id: 'cl1', aType: 'note', aId: 'n1', bType: 'dev', bId: 'dev1' },

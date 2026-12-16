@@ -32,6 +32,7 @@ window.GHOST = window.GHOST || {};
     var el = document.getElementById('save-status');
     try {
       GHOST.saveCase(GHOST.currentCaseId, st);
+      GHOST.checkNewIndicators(st);
       if (el) el.textContent = 'SAVED';
     } catch (e) {
       if (el) el.textContent = 'ERROR';
@@ -78,6 +79,7 @@ window.GHOST = window.GHOST || {};
 
   GHOST.refreshAllViews = function() {
     if (!S()) return;
+    GHOST.renderMap();
     GHOST.updateCaseHeader();
     GHOST.updateRailBadges();
     if (GHOST.renderCanvas) GHOST.renderCanvas();
@@ -99,8 +101,9 @@ window.GHOST = window.GHOST || {};
       v.classList.toggle('active', v.id === 'view-' + viewId);
     });
 
+    if (viewId === 'map') GHOST.renderMap();
     if (viewId === 'canvas' && GHOST.rerequestCanvas) {
-      requestAnimationFrame(function() { GHOST.rerequestCanvas(); });
+      GHOST.rerequestCanvas();
     } else if (viewId === 'tl' && GHOST.renderTimelineView) {
       GHOST.renderTimelineView();
     } else if (viewId === 'dev' && GHOST.renderDevView) {
@@ -121,29 +124,52 @@ window.GHOST = window.GHOST || {};
   GHOST.commitScreenshot = function(opts) {
     var st = S();
     if (!st || !opts || !opts.text) return;
-    var dev = null;
-    if (opts.newDevName) {
-      dev = st.devices.find(function(d) { return d.name.toLowerCase() === opts.newDevName.toLowerCase(); });
+    const shot = opts.shot;
+    if (shot && shot.added) return false;
+    const parsed = GHOST.parseShotText(opts.text, true);
+    const name = opts.newDevName || (!shot && parsed.hosts.length === 1 ? parsed.hosts[0] : '');
+    let dev = st.devices.find(d => d.id === opts.devId);
+    if (!dev && name) {
+      dev = st.devices.find(d => d.name.toUpperCase() === name.toUpperCase());
       if (!dev) {
-        dev = { id: GHOST.genId(), name: opts.newDevName, type: 'workstation', scope: 'suspected', x: 0, y: 0, events: [] };
+        const point = shot ? GHOST.hostPosition(st, shot.x + shot.w + 40, shot.y) : GHOST.hostPosition(st);
+        dev = { id: GHOST.genId(), name, type: GHOST.hostRole(name), scope: 'suspected', ...point, events: [] };
         st.devices.push(dev);
       }
-    } else if (opts.devId) {
-      dev = st.devices.find(function(d) { return d.id === opts.devId; });
     }
-    if (!dev) {
-      dev = st.devices[0] || { id: GHOST.genId(), name: 'HOST-01', type: 'workstation', scope: 'suspected', x: 0, y: 0, events: [] };
-      if (!st.devices.length) st.devices.push(dev);
+    const picked = opts.picked || parsed.iocs;
+    const existing = new Set(st.iocs.map(ioc => ioc.value.toLowerCase()));
+    const added = picked.filter(ioc => !existing.has(ioc.value.toLowerCase()));
+    if (!dev && (!shot || !added.length)) {
+      GHOST.toast('Choose a host to attach events', 'err');
+      return false;
     }
-    var evs = GHOST.parseText(opts.text);
-    if (evs.length) dev.events.push.apply(dev.events, evs);
-    var found = GHOST.extractIOCs(opts.text, st.iocs, { files: true, emails: true });
-    st.iocs.push.apply(st.iocs, found);
-    found.forEach(function(ioc) { if (GHOST.autoLinkIOC) GHOST.autoLinkIOC(ioc, evs); });
-    st.selDev = dev.id;
+    st.iocs.push(...added);
+    const events = dev ? GHOST.parseText(opts.auto ? parsed.timedLines.join('\n') : parsed.eventsText) : [];
+    if (shot) events.forEach(event => { event.shotId = shot.id; });
+    if (dev && parsed.domain && !dev.adDomain) dev.adDomain = parsed.domain;
+    if (dev) {
+      dev.events.push(...events);
+      st.selDev = dev.id;
+      if (shot && !st.canvasLinks.some(link =>
+        (link.aId === shot.id && link.bId === dev.id) || (link.bId === shot.id && link.aId === dev.id))) {
+        st.canvasLinks.push({id: GHOST.genId(), aType: 'shot', aId: shot.id, bType: 'dev', bId: dev.id});
+      }
+    }
+    added.forEach(ioc => GHOST.autoLinkIOC(ioc, null));
+    if (events.length) {
+      st.iocs.forEach(ioc => {
+        if (existing.has(ioc.value.toLowerCase())) GHOST.autoLinkIOC(ioc, events);
+      });
+    }
+    if (shot) {
+      shot.added = true;
+      shot.addedCount = added.length;
+    }
     GHOST.saveActiveCase();
     GHOST.refreshAllViews();
-    GHOST.toast('+' + evs.length + ' event(s), +' + found.length + ' IOC(s) → ' + dev.name, 'ok');
+    GHOST.toast('Added ' + events.length + ' events and ' + added.length + ' indicators' + (dev ? ' to ' + dev.name : ''), 'ok');
+    return true;
   };
 
   GHOST.flushCurrentCase = function() {
@@ -170,12 +196,10 @@ window.GHOST = window.GHOST || {};
     document.getElementById('screen-library').classList.remove('active');
     document.getElementById('screen-workspace').classList.add('active');
 
-    GHOST.switchView('canvas');
+    GHOST.resetMap();
+    GHOST.startReputationSession(state);
+    GHOST.switchView('map');
     GHOST.refreshAllViews();
-    requestAnimationFrame(function() {
-      if (GHOST.rerequestCanvas) GHOST.rerequestCanvas();
-      if (GHOST.fitCanvas) GHOST.fitCanvas();
-    });
   };
 
   GHOST.closeCase = function() {
@@ -236,6 +260,8 @@ window.GHOST = window.GHOST || {};
         if (openModal) {
           if (openModal.id === 'intake-modal') GHOST.closeIntakeModal();
           else openModal.remove();
+        } else if (GHOST.activeView === 'map' && !GHOST.isTypingTarget(e.target)) {
+          GHOST.clearMapSelection();
         }
         return;
       }
@@ -268,11 +294,16 @@ window.GHOST = window.GHOST || {};
       }
       if (imgs.length) {
         e.preventDefault();
-        if (GHOST.activeView !== 'canvas') GHOST.switchView('canvas');
         if (GHOST.pinCanvasImages) GHOST.pinCanvasImages(imgs);
         return;
       }
-      if (GHOST.activeView === 'canvas') {
+      if (GHOST.activeView === 'map') {
+        const text = e.clipboardData.getData('text/plain').trim();
+        if (text) {
+          e.preventDefault();
+          GHOST.showQuickEventModal(null, text);
+        }
+      } else if (GHOST.activeView === 'canvas') {
         var txt = (e.clipboardData.getData('text/plain') || '').trim();
         if (txt && GHOST.addCanvasNote) {
           e.preventDefault();

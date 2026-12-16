@@ -41,10 +41,18 @@ window.GHOST = window.GHOST || {};
     if (!st) return;
     var dev = st.devices.find(function(d) { return d.id === devId; });
     if (!dev) return;
+    evs.forEach(event => linkEvent(st, event));
     dev.events.push.apply(dev.events, evs);
     save();
     if (GHOST.refreshAllViews) GHOST.refreshAllViews();
   };
+
+  function linkEvent(state, event) {
+    const extracted = GHOST.extractIOCs(event.action, state.iocs, { files: true, emails: true });
+    state.iocs.push(...extracted);
+    state.iocs.forEach(ioc => GHOST.autoLinkIOC(ioc, [event]));
+    return extracted;
+  }
 
   GHOST.quickAddEvent = function(opts) {
     var st = S();
@@ -59,8 +67,8 @@ window.GHOST = window.GHOST || {};
         dev = st.devices.find(function(d) { return d.name.toLowerCase() === name.toLowerCase(); });
         if (!dev) {
           dev = {
-            id: GHOST.genId(), name: name, type: 'workstation', scope: 'suspected',
-            x: (Math.random() - 0.5) * 320, y: (Math.random() - 0.5) * 200, events: []
+            id: GHOST.genId(), name: name, type: GHOST.hostRole(name), scope: 'suspected',
+            ...GHOST.hostPosition(st), events: []
           };
           st.devices.push(dev);
         }
@@ -84,13 +92,7 @@ window.GHOST = window.GHOST || {};
     };
     dev.events.push(ev);
 
-    var extracted = GHOST.extractIOCs(action, st.iocs, { files: true, emails: true });
-    extracted.forEach(function(ioc) { st.iocs.push(ioc); });
-    st.iocs.forEach(function(ioc) {
-      if (action.toLowerCase().indexOf(ioc.value.toLowerCase()) !== -1 && ev.iocs.indexOf(ioc.id) === -1) {
-        ev.iocs.push(ioc.id);
-      }
-    });
+    const extracted = linkEvent(st, ev);
 
     st.selDev = dev.id;
     save();

@@ -162,6 +162,7 @@ GHOST.ACCT_TYPE_OPTS = [
 
 GHOST.DEVICE_META = {
   workstation: { label: 'Workstation', icon: 'workstation', color: '#00d4ff' },
+  dc: { label: 'Domain controller', icon: 'server', color: '#e2ad55' },
   server: { label: 'Server', icon: 'server', color: '#a78bfa' },
   network: { label: 'Network', icon: 'network', color: '#00ffaa' },
   external: { label: 'External', icon: 'external', color: '#ff3366' }

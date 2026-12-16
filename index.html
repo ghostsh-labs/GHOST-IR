@@ -7,7 +7,7 @@
   <meta name="description" content="Offline-first incident response workspace: multi-case vault, interactive attack canvas, timeline, IOCs, accounts, containment ops, hypotheses, and living report."/>
   <meta name="theme-color" content="#060910"/>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2712%27 fill=%27%23060910%27/%3E%3Cpath d=%27M32 10c-10 0-16 8-16 18v26l5-4 5 4 6-4 6 4 5-4 5 4V28c0-10-6-18-16-18z%27 fill=%27%2300d4ff%27/%3E%3Ccircle cx=%2725%27 cy=%2729%27 r=%273.5%27 fill=%27%23060910%27/%3E%3Ccircle cx=%2739%27 cy=%2729%27 r=%273.5%27 fill=%27%23060910%27/%3E%3C/svg%3E"/>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Orbitron:wght@600;700;900&display=swap"/>
+  <link rel="stylesheet" id="web-fonts" data-src="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Orbitron:wght@600;700;900&display=swap"/>
   <link rel="stylesheet" href="css/app.css"/>
 </head>
 <body>
@@ -44,7 +44,7 @@
       <section class="lib-hero">
         <div class="lib-hero-copy">
           <h1>Incident Response Vault</h1>
-          <p>Isolated browser-local cases with attack canvas, timeline, IOC pivots, identity tracking, containment ops, and living briefs. Zero backend — everything stays on your machine.</p>
+          <p>Isolated browser-local cases with attack canvas, timeline, IOC pivots, identity tracking, containment ops, and living briefs. Local storage with optional VirusTotal reports.</p>
         </div>
         <div class="lib-hero-emblem" aria-hidden="true">
           <div class="hero-orbit">
@@ -110,9 +110,13 @@
 
         <nav class="rail-nav">
           <div class="rail-section-label">Investigate</div>
-          <button type="button" class="rail-item active" data-view="canvas" title="Attack Canvas">
+          <button type="button" class="rail-item active" data-view="map" title="Live Map">
+            <span class="rail-item-ico" data-icon="network" data-size="17"></span>
+            <span class="rail-item-label">Live Map</span>
+          </button>
+          <button type="button" class="rail-item" data-view="canvas" title="Attack Canvas">
             <span class="rail-item-ico" data-icon="canvas" data-size="17"></span>
-            <span class="rail-item-label">Canvas</span>
+            <span class="rail-item-label">Freeform</span>
           </button>
           <button type="button" class="rail-item" data-view="tl" title="Timeline & Kill Chain">
             <span class="rail-item-ico" data-icon="timeline" data-size="17"></span>
@@ -233,7 +237,22 @@
         <div class="ws-views">
 
           <!-- ─── 1. CANVAS ─── -->
-          <section class="view active" id="view-canvas">
+          <section class="view" id="view-map">
+            <div class="view-bar map-bar">
+              <h2>Live Map</h2>
+              <input class="input input-sm" id="map-search" type="search" placeholder="Find a host or indicator" aria-label="Find a host or indicator">
+              <button class="btn btn-ghost btn-sm" id="map-host"><span data-icon="plus"></span>Host</button>
+              <button class="btn btn-ghost btn-sm" id="map-ioc"><span data-icon="plus"></span>IOC</button>
+              <button class="btn btn-ghost btn-sm" id="map-shot" title="Add screenshot"><span data-icon="camera"></span>Screenshot</button>
+              <label class="map-auto" title="Automatically add timestamped events when exactly one host is detected"><input type="checkbox" id="shot-auto" checked> Auto-add</label>
+            </div>
+            <div class="map-workspace">
+              <div id="map-scroll" class="scroll-y"><div id="map-board"></div></div>
+              <aside id="map-inspector" class="scroll-y" aria-label="Selected node" hidden></aside>
+            </div>
+            <div id="map-footer"></div>
+          </section>
+          <section class="view" id="view-canvas">
             <canvas id="cv"></canvas>
 
             <!-- Floating Left IOC Drawer (real HTML — crisp & scrollable) -->
@@ -468,6 +487,7 @@
             <div class="split-detail">
               <div class="view-bar">
                 <div class="bar-group">
+                  <button type="button" class="btn btn-ghost btn-sm" id="vt-mode" aria-pressed="false">VirusTotal · Off</button>
                   <button type="button" class="btn btn-primary btn-sm" id="ioc-query" disabled>
                     <span data-icon="copy" data-size="14"></span>
                     <span>Copy Defanged</span>
@@ -816,7 +836,7 @@
     </div>
   </div>
 
-  <!-- Scripts (synchronous local order for instant offline/file:// boot; Tesseract loads async) -->
+  <!-- Scripts (synchronous local order for instant offline/file:// boot; Tesseract loads on demand in standalone mode) -->
   <script src="js/icons.js"></script>
   <script src="js/utils.js"></script>
   <script src="js/mitre.js"></script>
@@ -833,7 +853,9 @@
   <script src="js/views-ops.js"></script>
   <script src="js/views-report.js"></script>
   <script src="js/workspace.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/reputation.js"></script>
   <script src="js/app.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" integrity="sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F" crossorigin="anonymous" async></script>
+  <script id="ocr-library" data-src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" integrity="sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F" crossorigin="anonymous" async></script>
 </body>
 </html>

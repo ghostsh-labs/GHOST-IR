@@ -1,33 +1,34 @@
 # GHOST//IR
 
-**Offline-first incident response workspace** that runs entirely in the browser. Multi-case vault, interactive attack canvas, timeline & kill chain, devices, IOCs, accounts, ops/containment, hypotheses, and a living report — no backend or build step required.
+**Offline-first incident response workspace** with browser-local case storage and an optional Windows launcher for offline OCR and VirusTotal reports. Multi-case vault, interactive attack canvas, timeline & kill chain, devices, IOCs, accounts, ops/containment, hypotheses, and a living report — no backend or build step required.
 
 Cases are stored locally in `localStorage` (+ `IndexedDB` for screenshot blobs) and export/import cleanly as JSON for handoff or backup.
 
 ## Quick start
 
-1. Clone this repo (or download the ZIP).
-2. Open `index.html` in a modern browser (Chrome, Edge, Firefox).
-3. Click **New Case** or load the **IR-2025 Demo**.
+For **offline screenshot recognition on Windows**, run `python ghost.py` from the GHOST-IR folder. Python 3.10+ and a Windows OCR language pack are required. The launcher opens http://127.0.0.1:8765 and uses Windows OCR on the same machine. Keep the terminal open while working.
 
-No build step, no server. For a local static server (optional):
+For a static portfolio demo, open `index.html` directly. The standalone version loads Tesseract.js on demand and requires internet access for its initial OCR resources. Each browser origin has its own case library. Export and import case JSON to move cases between the standalone and launcher versions.
 
-```bash
-# Python
-python -m http.server 8080
+Open **IR-2025 Demo** or create a case. Paste or drop an image on **Live Map**. Auto-add creates timestamped events when a single labeled host is detected. Turn it off to review every screenshot. Use **Review screenshots** for ambiguous captures. **Freeform** shares the same devices, evidence and links while keeping manual positions.
 
-# Node
-npx serve .
-```
+Select a host or indicator on **Live Map** to inspect connections and recent events. Use **Trace to** for the shortest connection path. Host links follow their arrow direction. Shared indicators can be traversed in either direction and show the associated events. Press **Esc** to clear the selection.
 
-Then browse to `http://localhost:8080`.
+Paste text on the map to prefill an event for review. Select a host or enter a new one, then press **Ctrl+Enter** to save. Pasting text in **Freeform** creates a note.
+
+## Optional VirusTotal reports
+
+Set the `VT_API_KEY` environment variable before starting the launcher. In **IOCs**, toggle **VirusTotal** to enable automatic reports for newly added domains, full URLs, public IP addresses and hashes during this case session. Queries are spaced 16 seconds apart. Results appear in IOC details. Existing indicators and imported cases are excluded from automatic queries when opened. The API key stays in the launcher environment.
+
+[VirusTotal's API documentation](https://docs.virustotal.com/reference/domain-info) explains that queried values may enter its community dataset. Keep automatic reports off for sensitive indicators. The launcher skips local IP addresses and common internal suffixes, but custom internal names and URL parameters may still be sent.
 
 ## Features
 
 | Area | What you get |
 |------|--------------|
 | **Case library** | Multiple isolated cases, search + status filter pills, import/export/duplicate |
-| **Canvas** | HiDPI interactive attack graph, glass host cards, smooth Bezier edges, HTML IOC blast-radius drawer, slide-over inspector, freehand draw, drag/paste screenshot auto-OCR |
+| **Live Map** | Searchable, collapsible infrastructure and indicator groups, AD domain membership, hover tracing and Defender screenshot intake |
+| **Freeform** | HiDPI interactive attack graph, glass host cards, smooth Bezier edges, HTML IOC blast-radius drawer, slide-over inspector, freehand draw, drag/paste screenshot auto-OCR |
 | **Timeline** | Chronological rail with quick-log bar, inline editing, severity/host/MITRE filters + ATT&CK Kill Chain view |
 | **Devices** | Per-host timelines, scope badges, clipboard/OCR/manual intake |
 | **IOCs** | Indicator registry, defanged copy, clipboard scanner, auto-link events, lifecycle status, offline pivot links (VT/AbuseIPDB/Shodan/GreyNoise/OTX/urlscan/crt.sh) |
@@ -53,6 +54,8 @@ js/
   modals.js           # Case, event, entity, tag, and alert-intake modals
   screenshot.js       # Screenshot OCR intake modal (Ctrl+Shift+S)
   library.js          # Case library screen
+  map.js              # Live groups and relationships
+  reputation.js       # Case-session VirusTotal queue
   canvas.js           # HiDPI canvas renderer, IOC drawer & inspector
   views-timeline.js   # Timeline list + Kill Chain view
   views-entities.js   # Devices, IOCs & Accounts views
@@ -77,7 +80,7 @@ js/
 ## Data & privacy
 
 - All case data stays **in your browser** (`localStorage` keys `ir_ghost_v5_*` and IndexedDB `ir_ghost_images`).
-- Never sends IOCs or case data to third-party APIs; optional external resources are Google Fonts and Tesseract.js (CDN) when running OCR.
+- The Windows launcher runs offline by default. Optional VirusTotal lookups share indicator values. Standalone mode uses Google Fonts and Tesseract.js resources from CDNs.
 - Built for **analyst workflow and training** — not a substitute for a SIEM, EDR console, or formal chain-of-custody system.
 
 ## License

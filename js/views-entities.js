@@ -145,14 +145,14 @@ window.GHOST = window.GHOST || {};
       } catch (e) {}
     }
     if (!links.length) return '';
-    return '<div class="section-kicker">Offline Pivot Links</div>' +
+    return '<div class="section-kicker">Pivot Links</div>' +
       '<div class="lookup-links">' +
         links.map(function(pair) {
           return '<a class="lookup-link" href="' + esc(pair[1]) + '" target="_blank" rel="noopener noreferrer">' +
             '<span>' + esc(pair[0]) + '</span>' + GHOST.icon('externalLink', 13) + '</a>';
         }).join('') +
       '</div>' +
-      '<div class="intel-note">Opens manually in a new browser tab. GHOST//IR never queries external APIs automatically.</div>';
+      '<div class="intel-note">Links open in a new tab.</div>';
   }
 
   function renderIOCs() {
@@ -245,6 +245,7 @@ window.GHOST = window.GHOST || {};
             '</div>' +
           '</div>' +
 
+          '<div class="intel-note" id="vt-result">' + (ioc.vtReport ? 'VirusTotal · ' + esc(ioc.vtReport) : '') + '</div>' +
           intelCards +
 
           '<div class="field" style="margin-bottom:14px">' +
@@ -410,7 +411,12 @@ window.GHOST = window.GHOST || {};
     var targets = eventsToScan || [];
     if (!targets.length) st.devices.forEach(function(d) { targets.push.apply(targets, d.events || []); });
     var val = (ioc.value || '').toLowerCase();
-    var matches = targets.filter(function(ev) { return (ev.action || '').toLowerCase().indexOf(val) !== -1; });
+    if (!val) return [];
+    const literal = val.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
+    const match = ['ip', 'domain', 'hash'].includes(ioc.type)
+      ? new RegExp('(?:^|[^a-z0-9_.-])' + literal + '(?![a-z0-9_-]|\\.[a-z0-9])', 'i')
+      : new RegExp(literal, 'i');
+    const matches = targets.filter(event => match.test(GHOST.refang(event.action)));
     matches.forEach(function(ev) {
       if (!ev.iocs) ev.iocs = [];
       if (ev.iocs.indexOf(ioc.id) === -1) ev.iocs.push(ioc.id);
@@ -441,7 +447,7 @@ window.GHOST = window.GHOST || {};
     };
     document.getElementById('dv-ocr').onclick = function() {
       GHOST.openScreenshotModal({
-        onCommit: function(opts) { if (GHOST.commitScreenshot) GHOST.commitScreenshot(opts); }
+        onCommit: function(opts) { return GHOST.commitScreenshot(opts); }
       });
     };
     document.getElementById('dv-man-tog').onclick = function() {

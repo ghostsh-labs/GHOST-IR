@@ -1,5 +1,5 @@
 /* Screenshot evidence: images live in IndexedDB (localStorage is too small for them),
-   OCR runs in one reused Tesseract worker, and the text is mined for IOCs, timestamps and hosts. */
+   OCR is queued locally with Windows OCR or a reusable Tesseract worker. */
 window.GHOST = window.GHOST || {};
 
 (function() {
@@ -72,17 +72,46 @@ window.GHOST = window.GHOST || {};
   // ---------------------------------------------------------------- OCR
   var workerPromise = null, queue = Promise.resolve();
 
-  function worker() {
-    if (typeof Tesseract === 'undefined') return Promise.reject(new Error('OCR library did not load (offline?)'));
+  async function recognize(source) {
+    if (GHOST.localLauncher) {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 4096 / Math.max(image.width, image.height));
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      const body = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      const response = await fetch('/api/ocr', {method: 'POST', body});
+      if (!response.ok) throw new Error('Windows OCR unavailable');
+      return (await response.json()).text;
+    }
+    if (!window.Tesseract) {
+      await new Promise((resolve, reject) => {
+        const config = document.getElementById('ocr-library');
+        const script = document.createElement('script');
+        script.integrity = config.integrity;
+        script.crossOrigin = config.crossOrigin;
+        script.onload = resolve;
+        script.onerror = reject;
+        script.src = config.dataset.src;
+        document.head.append(script);
+      });
+    }
     if (!workerPromise) workerPromise = Tesseract.createWorker('eng');
-    return workerPromise;
+    try {
+      const result = await (await workerPromise).recognize(source);
+      return result.data.text || '';
+    } catch (error) {
+      workerPromise = null;
+      throw error;
+    }
   }
 
   // One image at a time through one worker; dropping ten screenshots queues them.
   GHOST.ocrQueued = function(source) {
-    var job = queue.then(function() {
-      return worker().then(function(w) { return w.recognize(source); }).then(function(r) { return r.data.text || ''; });
-    });
+    var job = queue.then(() => recognize(source));
     queue = job.catch(function() {});
     return job;
   };
@@ -97,20 +126,51 @@ window.GHOST = window.GHOST || {};
   };
 
   var TS_RE = /\b\d{4}[-\/.]\d{2}[-\/.]\d{2}[ T]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?Z?\b|\b\d{1,2}\/\d{1,2}\/\d{4},? \d{1,2}:\d{2}(?::\d{2})?(?: ?[AP]M)?\b/g;
-  var HOST_RE = /\b(?:Computer|ComputerName|DeviceName|Device name|Host|Hostname|Workstation)\s*[:=]\s*([A-Za-z0-9][A-Za-z0-9_.-]{1,62})/gi;
+  const hostLine = /^\s*(?:Computer(?:Name)?|Device(?:\s?name)?|Host(?:name)?|Workstation|Impacted device)(?:\s*[:=]\s*|\s+)([a-z0-9][a-z0-9_.-]{0,252})[.,;]?\s*$/i;
 
-  /** Everything worth offering from one screenshot's text. */
-  GHOST.parseShotText = function(text, existingIocs) {
-    var clean = GHOST.refang(text);
-    var iocs = GHOST.extractIOCs(clean, existingIocs || [], { files: true, emails: true });
-    var ts = (clean.match(TS_RE) || []).filter(function(v, i, a) { return a.indexOf(v) === i; });
-    var hosts = [], m;
-    HOST_RE.lastIndex = 0;
-    while ((m = HOST_RE.exec(clean))) {
-      var h = m[1].replace(/[.,;]+$/, '').toUpperCase();
-      if (hosts.indexOf(h) < 0) hosts.push(h);
-    }
-    return { iocs: iocs, timestamps: ts, hosts: hosts };
+  GHOST.parseShotText = function(text, includeLines = false) {
+    const clean = GHOST.refang(text);
+    const hosts = new Set();
+    let domain = '';
+    const normalized = clean.replace(/^(Device name|DeviceName|ComputerName|Hostname|Impacted device)[ \t]*:?[ \t]*\r?\n(?=[\w.-]+[ \t]*\r?$)/gim, '$1: ');
+    const lines = normalized.split(/\r?\n/).filter(line => {
+      const ad = line.match(/^\s*(?:AD domain|Active Directory domain|Device domain|DomainName)\s*[:=]\s*([\w.-]+)\s*$/i);
+      if (ad) {
+        domain = ad[1].toLowerCase();
+        return false;
+      }
+      if (/^\s*Device name\s*:?\s*$/i.test(line)) return false;
+      const match = line.match(hostLine);
+      if (!match) return true;
+      hosts.add(match[1].replace(/\.$/, '').toUpperCase());
+      return false;
+    });
+    // Defender exports can include ISO fractions or English month names.
+    const months = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+    const normalizedLines = lines.map(line => line.trim()
+      .replace(/^(\d{4})\/(\d\d)\/(\d\d)/, '$1-$2-$3')
+      .replace(/^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d)(?:\.\d+)?Z?(?=\s|$)/, '$1 $2')
+      .replace(/^([a-z]{3,9})\s+(\d{1,2}),?\s+(\d{4}),?\s+(\d{1,2}):(\d\d)(?::(\d\d))?\s*(AM|PM)\b/i,
+        (raw, mon, day, year, hour, min, sec, ampm) => {
+          const month = months.indexOf(mon.slice(0, 3).toLowerCase()) + 1;
+          if (!month || +hour > 12 || !+hour) return raw;
+          const hours = +hour % 12 + (ampm.toUpperCase() === 'PM' ? 12 : 0);
+          return year + '-' + String(month).padStart(2, '0') + '-' + day.padStart(2, '0') +
+            ' ' + String(hours).padStart(2, '0') + ':' + min + ':' + (sec || '00');
+        }));
+    const timedLines = normalizedLines.filter(line => {
+      const match = line.match(/^(\d{4}-\d\d-\d\d)[ T]([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\s+\S/);
+      if (!match) return false;
+      const date = new Date(match[1] + 'T00:00:00Z');
+      return Number.isFinite(date.getTime()) && date.toISOString().startsWith(match[1]);
+    });
+    const eventsText = normalizedLines.join('\n');
+    return {
+      iocs: GHOST.extractIOCs(eventsText, [], {files: true, emails: true}),
+      timestamps: [...new Set(eventsText.match(TS_RE) || [])],
+      hosts: [...hosts], domain,
+      ...(includeLines ? { eventsText, timedLines } : { hasTimedEvents: timedLines.length > 0 })
+    };
   };
 
   // ---------------------------------------------------------------- shot lifecycle

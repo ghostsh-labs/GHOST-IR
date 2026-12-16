@@ -311,11 +311,12 @@ window.GHOST = window.GHOST || {};
   }
 
   function shotStatusText(shot) {
-    if (shot.ocrStatus === 'running' || shot.ocrStatus === 'pending') return 'Running OCR…';
+    if (activeJobs.has(shot)) return 'Running OCR…';
+    if (shot.ocrStatus === 'pending' || shot.ocrStatus === 'running') return 'OCR interrupted · retry';
     if (shot.ocrStatus === 'error') return 'OCR unavailable';
     var n = shot.found ? shot.found.iocs.length : 0;
     if (!n) return 'OCR complete · 0 IOCs';
-    return shot.added ? n + ' IOCs added' : n + ' IOC' + (n === 1 ? '' : 's') + ' found';
+    return shot.added ? (shot.addedCount ?? n) + ' IOCs added' : n + ' IOC' + (n === 1 ? '' : 's') + ' found';
   }
 
   function drawShot(shot) {
@@ -853,7 +854,7 @@ window.GHOST = window.GHOST || {};
       '<select class="select select-sm" id="shot-dev" style="width:100%">' +
         '<option value="">— pick or create host —</option>' +
         st.devices.map(function(d) {
-          var match = found.hosts.indexOf(d.name.toUpperCase()) !== -1;
+          var match = found.hosts.length === 1 && found.hosts.indexOf(d.name.toUpperCase()) !== -1;
           return '<option value="' + esc(d.id) + '"' + (match ? ' selected' : '') + '>' + esc(d.name) + '</option>';
         }).join('') +
         found.hosts.filter(function(hn) {
@@ -877,6 +878,23 @@ window.GHOST = window.GHOST || {};
 
     body.innerHTML = h;
 
+    const submit = document.getElementById('shot-add-case');
+    const running = activeJobs.has(shot);
+    submit.disabled = shot.added || running;
+    if (!shot.added && found.hosts.length === 1 && !document.getElementById('shot-dev').value) {
+      document.getElementById('shot-dev').value = '__new__:' + found.hosts[0];
+    }
+    const hostSelect = document.getElementById('shot-dev');
+    const updateLabel = () => {
+      submit.querySelector('span').textContent = hostSelect.value ? 'Add to case' : 'Add indicators only';
+    };
+    if (!shot.added) {
+      hostSelect.onchange = updateLabel;
+      updateLabel();
+    }
+    if (shot.added) submit.querySelector('span').textContent = 'Added to case';
+    document.getElementById('shot-rerun').disabled = running;
+    document.getElementById('shot-ocr').readOnly = running;
     document.getElementById('shot-cap').onchange = function(e) {
       shot.caption = e.target.value.trim();
       save(); renderCanvas();
@@ -899,37 +917,13 @@ window.GHOST = window.GHOST || {};
         var ioc = found.iocs[parseInt(cb.getAttribute('data-shot-ioc'), 10)];
         if (ioc) picked.push(ioc);
       });
-      var addedIocs = 0;
-      picked.forEach(function(ioc) {
-        if (!st.iocs.some(function(x) { return x.value.toLowerCase() === ioc.value.toLowerCase(); })) {
-          st.iocs.push(ioc);
-          if (GHOST.autoLinkIOC) GHOST.autoLinkIOC(ioc, null);
-          addedIocs++;
-        }
+      const value = document.getElementById('shot-dev').value;
+      const create = value.startsWith('__new__:');
+      GHOST.commitScreenshot({
+        text: shot.ocr, shot, picked,
+        devId: create ? '' : value,
+        newDevName: create ? value.slice(8) : ''
       });
-
-      var selVal = document.getElementById('shot-dev').value;
-      var targetDev = null;
-      if (selVal && selVal.indexOf('__new__:') === 0) {
-        var newName = selVal.slice(8);
-        targetDev = {
-          id: genId(), name: newName, type: 'workstation', scope: 'suspected',
-          x: shot.x + (shot.w || 280) + 40, y: shot.y, events: []
-        };
-        st.devices.push(targetDev);
-      } else if (selVal) {
-        targetDev = st.devices.find(function(d) { return d.id === selVal; });
-      }
-      if (targetDev && shot.ocr && shot.ocr.trim()) {
-        var evs = GHOST.parseText(shot.ocr);
-        if (evs.length) targetDev.events.push.apply(targetDev.events, evs);
-        ensureLinks();
-        addCanvasLink('shot', shot.id, 'dev', targetDev.id);
-      }
-      shot.added = true;
-      save();
-      if (GHOST.refreshAllViews) GHOST.refreshAllViews();
-      GHOST.toast('Added ' + addedIocs + ' IOC(s)' + (targetDev ? ' & linked to ' + targetDev.name : ''), 'ok');
     };
   }
 
@@ -1215,25 +1209,38 @@ window.GHOST = window.GHOST || {};
 
   // ── Screenshot Drop / Paste + OCR Queue ──
 
-  function runShotOCR(shot, source) {
+  const activeJobs = new WeakSet();
+  async function runShotOCR(shot, source, autoAdd = false) {
+    const state = S();
+    activeJobs.add(shot);
     shot.ocrStatus = 'running';
     renderCanvas();
     if (selShot === shot.id) renderInspector();
-    GHOST.ocrQueued(source).then(function(text) {
+    try {
+      const text = await GHOST.ocrQueued(source);
+      if (S() !== state || !state.shots.includes(shot)) return;
       shot.ocr = text;
-      shot.found = GHOST.parseShotText(text, S() ? S().iocs : []);
+      shot.found = GHOST.parseShotText(text);
       shot.ocrStatus = 'done';
-      save(); renderCanvas();
-      if (selShot === shot.id) renderInspector();
-    }).catch(function() {
+    } catch {
       shot.ocrStatus = 'error';
-      save(); renderCanvas();
+    } finally {
+      URL.revokeObjectURL(source);
+      activeJobs.delete(shot);
+    }
+    if (S() !== state || !state.shots.includes(shot)) return;
+    if (autoAdd && shot.ocrStatus === 'done' && shot.found.hosts.length === 1 && shot.found.hasTimedEvents) {
+      GHOST.commitScreenshot({text: shot.ocr, shot, newDevName: shot.found.hosts[0], auto: true});
+    } else {
+      save();
+      GHOST.renderMap();
+      renderCanvas();
       if (selShot === shot.id) renderInspector();
-    });
+    }
   }
 
   function reparseShot(shot) {
-    shot.found = GHOST.parseShotText(shot.ocr || '', S() ? S().iocs : []);
+    shot.found = GHOST.parseShotText(shot.ocr || '');
     save(); renderCanvas();
     if (selShot === shot.id) renderInspector();
   }
@@ -1241,15 +1248,37 @@ window.GHOST = window.GHOST || {};
   function pinImageFiles(blobs, worldPoint) {
     var st = S();
     if (!st || !GHOST.createShotFromBlob) return;
-    var base = worldPoint || s2w(cssW / 2, cssH / 2);
+    const fromMap = GHOST.activeView === 'map';
+    const autoAdd = document.getElementById('shot-auto').checked;
+    if (!fromMap && GHOST.activeView !== 'canvas') GHOST.switchView('canvas');
+    var base = worldPoint || (fromMap ? {x: 0, y: 0} : s2w(cssW / 2, cssH / 2));
     Array.from(blobs).forEach(function(blob, i) {
       if (!blob || !blob.type || blob.type.indexOf('image/') !== 0) return;
       GHOST.createShotFromBlob(blob, { x: base.x + i * 36, y: base.y + i * 36 }).then(function(res) {
+        if (S() !== st) {
+          URL.revokeObjectURL(res.ocrSource);
+          GHOST.releaseImage(res.shot.img);
+          return;
+        }
         if (!st.shots) st.shots = [];
+        const duplicate = st.shots.find(shot => shot.img === res.shot.img);
+        if (duplicate) {
+          URL.revokeObjectURL(res.ocrSource);
+          if (GHOST.activeView === 'canvas') setSelection('shot', duplicate);
+          GHOST.toast('Screenshot already pinned');
+          return;
+        }
+        if (fromMap) {
+          const left = Math.min(0, ...st.devices.map(d => d.x), ...st.notes.map(n => n.x)) - 360;
+          res.shot.x = left;
+          res.shot.y = Math.max(0, ...st.shots.map(s => s.y + s.h + 24));
+          needsFit = true;
+        }
         st.shots.push(res.shot);
-        setSelection('shot', res.shot);
+        if (GHOST.activeView === 'canvas') setSelection('shot', res.shot);
         save(); renderCanvas();
-        runShotOCR(res.shot, res.ocrSource);
+        runShotOCR(res.shot, res.ocrSource, autoAdd);
+        GHOST.renderMap();
       }).catch(function() { GHOST.toast('Could not load image', 'err'); });
     });
   }
@@ -1292,8 +1321,13 @@ window.GHOST = window.GHOST || {};
     renderCanvas();
   };
 
+  var needsFit = true;
   GHOST.rerequestCanvas = function() {
-    if (GHOST.activeView === 'canvas') resizeCV();
+    if (GHOST.activeView === 'canvas') {
+      resizeCV();
+      if (needsFit) fitCanvasToContent();
+      needsFit = false;
+    }
   };
 
   GHOST.fitCanvas = fitCanvasToContent;
@@ -1302,8 +1336,15 @@ window.GHOST = window.GHOST || {};
     connectSrc = null; drawing = null;
     selNote = null; selShot = null; selStroke = null;
     hoverIocId = null; pinnedIocId = null; hoverNode = null;
+    needsFit = true;
     shotImgs.clear();
     setTool('select');
+  };
+  GHOST.reviewShot = function(shot) {
+    GHOST.switchView('canvas');
+    cam = { x: -shot.x - shot.w / 2, y: -shot.y - shot.h / 2, z: 1 };
+    updateZoomLabel();
+    setSelection('shot', shot);
   };
   GHOST.pinCanvasImages = pinImageFiles;
   GHOST.addCanvasNote = addNoteAtCenter;

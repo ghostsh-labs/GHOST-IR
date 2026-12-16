@@ -2371,3 +2371,168 @@ code {
 @media (prefers-reduced-motion: reduce) {
   .hero-reticle, .hero-ghost-inner { animation: none; }
 }
+
+
+/* Live investigation map */
+#map-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: radial-gradient(ellipse at 45% 0, #00d4ff0e, transparent 70%),
+    radial-gradient(circle at 1px 1px, #00d4ff22 1px, transparent 1px) 0 0 / 24px 24px, #060a11;
+}
+.map-bar h2 { font-size: 1.05rem; margin-right: auto; }
+#map-search { width: clamp(160px, 22vw, 360px); }
+#map-board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(192px, 1fr);
+  gap: clamp(30px, 4vw, 76px);
+  padding: 24px;
+  width: max-content;
+  min-width: 100%;
+  position: relative;
+}
+#map-board > div { width: clamp(192px, 15vw, 270px); min-width: 100%; }
+#map-board > p { margin: 20vh auto; color: var(--muted); }
+.map-group {
+  margin-bottom: 24px;
+  padding: 0 9px 9px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--tone) 23%, transparent);
+  background: color-mix(in srgb, var(--tone) 4%, #080e17aa);
+}
+.map-group button { position: relative; width: 100%; cursor: pointer; text-align: left; }
+.map-group > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 4px;
+  background: transparent;
+  color: var(--tone);
+  border: none;
+  font: 600 .82rem var(--font-body);
+}
+.map-group > button:first-child span { margin-left: auto; font: .76rem var(--font-mono); }
+.map-node {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #243446;
+  background: #101926;
+  color: #e1edf9;
+  transition: opacity .14s, border-color .14s;
+}
+.map-node b { font: 600 .83rem var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-node small { color: #9fb1c8; font: .74rem var(--font-body); text-transform: capitalize; }
+.map-node i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 7px; }
+.map-node:hover, .map-node:focus-visible { border-color: var(--tone); background: #152338; }
+.map-node.dim { opacity: .34; }
+.map-links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.map-links > path { fill: none; stroke: #00d4ff60; stroke-width: 1.4; }
+.map-links .observation { stroke: #a78bfa60; stroke-dasharray: 4 5; }
+.map-links path.lit { stroke: #7df9ff; stroke-width: 2; }
+#map-footer { padding: 12px 24px; color: #a0b4cb; font: .73rem var(--font-mono); border-top: 1px solid var(--border); }
+#cv-sidebar.is-empty { display: none; }
+#vt-mode[aria-pressed=true] { color: var(--success); }
+
+.map-auto { display: flex; gap: 6px; align-items: center; color: #b8c5d6; font-size: .8rem; }
+.map-auto input { accent-color: var(--primary); }
+.map-group > button:first-child { overflow-wrap: anywhere; }
+#map-footer button { margin-right: 16px; color: var(--accent); }
+#map-board.tracing .map-links > path:not(.lit) { opacity: .14; }
+#map-board.tracing .map-node.dim { background: #0b121c; opacity: 1; color: #61758d; }
+#map-board.tracing .map-node:not(.dim) { z-index: 2; }
+
+.map-workspace { display: flex; flex: 1; min-height: 0; }
+.map-links marker path { fill: #58cde8; }
+.map-node[aria-pressed=true] {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, #101926);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--tone) 16%, transparent);
+}
+#map-inspector {
+  width: clamp(260px, 22vw, 360px);
+  border-left: 1px solid var(--border);
+  background: #0a101a;
+  padding: 16px;
+  overflow-wrap: anywhere;
+  font-size: .82rem;
+  color: #b8c5d6;
+}
+.map-inspector-heading, .map-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.map-inspector-heading { justify-content: space-between; color: var(--primary); }
+.map-inspector-heading, #map-inspector h4 {
+  text-transform: uppercase;
+  font: 600 .74rem var(--font-mono);
+  letter-spacing: .08em;
+}
+#map-inspector h3 { font: 600 1rem var(--font-mono); color: #ecf4fc; margin-bottom: 14px; }
+#map-inspector h4 { margin: 20px 0 9px; }
+#map-end { width: 100%; margin-top: 5px; }
+#map-inspector article, #map-route button, #map-connections button {
+  display: block;
+  width: 100%;
+  padding: 9px 2px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid #1c2a3d;
+  color: #d7e0ef;
+  font: .8rem var(--font-body);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#map-inspector article small, #map-inspector time { color: #92a6c2; display: block; margin-bottom: 4px; }
+#map-inspector time { font: .74rem var(--font-mono); }
+#map-inspector button small { display: inline-block; min-width: 44px; color: var(--primary); margin-right: 5px; }
+#map-route:not(:empty) { padding: 8px; border-left: 2px solid var(--primary); background: #00d4ff0a; }
+#map-route button:hover, #map-connections button:hover { color: var(--accent); cursor: pointer; }
+.map-workspace:has(#map-inspector:not([hidden])) #map-board {
+  gap: 30px;
+  padding: 16px;
+  grid-auto-columns: minmax(166px, 1fr);
+}
+.map-workspace:has(#map-inspector:not([hidden])) #map-board > div { width: 166px; }
+
+#map-board:has(.map-chain) { width: 100%; }
+.map-chain {
+  width: min(100%, 680px);
+  margin: 12px auto;
+  padding: 0;
+  list-style: none;
+}
+.map-chain li { position: relative; }
+.map-chain li > small {
+  display: block;
+  padding: 14px 0 14px 24px;
+  margin-left: 28px;
+  border-left: 2px solid var(--primary);
+  color: var(--primary);
+  font: .76rem var(--font-mono);
+}
+.map-chain .via-indicator > small { border-left: 2px dashed #ac99ff; color: #ac99ff; }
+.map-chain button {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  border: 1px solid #23435b;
+  border-radius: 10px;
+  background: #0f1927;
+  color: var(--primary);
+  padding: 16px 18px;
+  cursor: pointer;
+  text-align: left;
+}
+.map-chain button:hover { border-color: var(--primary); }
+.map-chain button span { flex: 1; overflow-wrap: anywhere; min-width: 0; }
+.map-chain b { display: block; color: #e1edf9; font: 600 .92rem var(--font-mono); }
+.map-chain button small { display: block; margin-top: 6px; color: #a0b4cb; text-transform: capitalize; }
+.map-chain p { padding: 10px 18px; background: #12182a; color: #bfd0e5; overflow-wrap: anywhere; font-size: .82rem; }

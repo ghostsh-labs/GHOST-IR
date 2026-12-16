@@ -82,10 +82,12 @@ window.GHOST = window.GHOST || {};
 
   // ── 2. Quick Event Modal (E) ──
 
-  GHOST.showQuickEventModal = function(presetDevId) {
+  GHOST.showQuickEventModal = function(presetDevId, presetText) {
     var st = S();
     if (!st) return;
-    var defaultDev = presetDevId || st.selDev || (st.devices[0] && st.devices[0].id) || '';
+    const defaultDev = presetDevId || (GHOST.activeView === 'map'
+      ? GHOST.selectedMapHost()
+      : st.selDev || st.devices[0]?.id || '');
     var res = mountModal(
       'Log Event',
       'IPs, hashes, domains & MITRE keywords are auto-detected',
@@ -112,6 +114,11 @@ window.GHOST = window.GHOST || {};
     var submit = function() {
       var act = document.getElementById('qe-act').value.trim();
       if (!act) { GHOST.toast('Enter an event description', 'err'); return; }
+      if (!host.value && !newHost.value.trim()) {
+        GHOST.toast('Choose a host or enter a new hostname', 'err');
+        newHost.focus();
+        return;
+      }
       GHOST.quickAddEvent({
         devId: document.getElementById('qe-dev').value,
         newDevName: document.getElementById('qe-new-dev').value,
@@ -122,6 +129,11 @@ window.GHOST = window.GHOST || {};
       });
       res.close();
     };
+    const host = document.getElementById('qe-dev');
+    const newHost = document.getElementById('qe-new-dev');
+    newHost.oninput = function() { if (newHost.value.trim()) host.value = ''; };
+    host.onchange = function() { if (host.value) newHost.value = ''; };
+    document.getElementById('qe-act').value = presetText || '';
     document.getElementById('qe-ok').onclick = submit;
     document.getElementById('qe-act').onkeydown = function(e) {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') submit();
@@ -139,9 +151,10 @@ window.GHOST = window.GHOST || {};
       'Adds a device node to the canvas and host registry',
       '<div class="form-stack">' +
         '<div class="field"><label class="field-label" for="md-name">Hostname</label><input class="input input-mono" id="md-name" placeholder="DC-01, WORKSTATION-07, JUMP-SRV02"/></div>' +
+        '<div class="field"><label class="field-label" for="md-domain">Active Directory domain</label><input class="input input-mono" id="md-domain" placeholder="corp.local (optional)"/></div>' +
         '<div class="form-grid-2">' +
           '<div class="field"><label class="field-label" for="md-type">Host Type</label><select class="select" id="md-type" style="width:100%">' +
-            '<option value="workstation">Workstation</option><option value="server">Server</option><option value="network">Network / Firewall</option><option value="external">External / Attacker</option>' +
+            '<option value="workstation">Workstation</option><option value="server">Server</option><option value="dc">Domain controller</option><option value="network">Network / Firewall</option><option value="external">External / Attacker</option>' +
           '</select></div>' +
           '<div class="field"><label class="field-label" for="md-scope">Initial Scope</label><select class="select" id="md-scope" style="width:100%">' +
             '<option value="suspected">Suspected</option><option value="confirmed">Confirmed</option><option value="unknown">Unknown</option><option value="out">Out of scope</option>' +
@@ -156,9 +169,9 @@ window.GHOST = window.GHOST || {};
       var dev = {
         id: genId(), name: name,
         type: document.getElementById('md-type').value,
+        adDomain: document.getElementById('md-domain').value.trim().toLowerCase(),
         scope: document.getElementById('md-scope').value,
-        x: Math.round((Math.random() - 0.5) * 320),
-        y: Math.round((Math.random() - 0.5) * 200),
+        ...GHOST.hostPosition(st),
         events: []
       };
       st.devices.push(dev);
@@ -166,6 +179,12 @@ window.GHOST = window.GHOST || {};
       save(); refresh(); res.close();
       GHOST.toast('Added ' + name, 'ok');
       if (cb) cb(dev);
+    };
+    const typeSelect = document.getElementById('md-type');
+    let manualType = false;
+    typeSelect.onchange = function() { manualType = true; };
+    document.getElementById('md-name').oninput = function(e) {
+      if (!manualType) typeSelect.value = GHOST.hostRole(e.target.value);
     };
     document.getElementById('md-ok').onclick = submit;
     document.getElementById('md-name').onkeydown = function(e) { if (e.key === 'Enter') submit(); };

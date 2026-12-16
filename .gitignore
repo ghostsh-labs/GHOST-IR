@@ -18,3 +18,4 @@ mcps/
 *.log
 node_modules/
 .cache/
+__pycache__/
